@@ -60,12 +60,26 @@ class AppUpdateService {
     } catch (_) {}
   }
 
-  /// Opens Android gallery / photo picker and returns a compressed Base64 JPEG
-  /// thumbnail string (max 240px), or null if cancelled.
+  /// Opens Android gallery / photo picker and returns a Base64 JPEG string
+  /// (resized up to 800px for smooth cropping), or null if cancelled.
   static Future<String?> pickProfileImageBase64() async {
     _ensureHandler();
     try {
       return await _channel.invokeMethod<String>('pickProfileImage');
+    } on MissingPluginException {
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Compresses cropped RGBA/PNG image bytes into a compact 240x240 JPEG Base64 string.
+  static Future<String?> compressImageBytesToBase64(Uint8List bytes) async {
+    _ensureHandler();
+    try {
+      return await _channel.invokeMethod<String>('compressImageBytes', {
+        'bytes': bytes,
+      });
     } on MissingPluginException {
       return null;
     } catch (_) {

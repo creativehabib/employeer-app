@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:employeer_app/data/services/app_update_service.dart';
 import 'package:employeer_app/data/services/bd_payscale_data.dart';
@@ -7,6 +8,7 @@ import 'package:employeer_app/ui/core/app_theme.dart';
 import 'package:employeer_app/ui/core/bn_formatters.dart';
 import 'package:employeer_app/ui/core/widgets/pay_scale_allowances_field.dart';
 import 'package:employeer_app/ui/core/widgets/profile_avatar.dart';
+import 'package:employeer_app/ui/core/widgets/profile_image_crop_dialog.dart';
 import 'package:employeer_app/ui/core/widgets/retirement_age_field.dart';
 
 class ProfileSetupScreen extends StatefulWidget {
@@ -245,8 +247,16 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                                 onPressed: () async {
                                   final picked = await AppUpdateService
                                       .pickProfileImageBase64();
-                                  if (picked != null && mounted) {
-                                    setState(() => _photoBase64 = picked);
+                                  if (picked == null || !context.mounted) return;
+                                  final bytes = base64Decode(picked);
+                                  final cropped =
+                                      await showProfileImageCropDialog(
+                                    context,
+                                    imageBytes: bytes,
+                                    lang: lang,
+                                  );
+                                  if (cropped != null && mounted) {
+                                    setState(() => _photoBase64 = cropped);
                                   }
                                 },
                                 icon: const Icon(
@@ -254,7 +264,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                                   size: 18,
                                 ),
                                 label: Text(
-                                  lang.tr('Choose Photo', 'ছবি বাছাই'),
+                                  lang.tr('Choose & Crop', 'ছবি বাছাই ও ক্রপ'),
                                 ),
                               ),
                               if (_photoBase64 != null &&

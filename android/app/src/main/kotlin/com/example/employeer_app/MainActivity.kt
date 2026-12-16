@@ -68,6 +68,34 @@ class MainActivity : FlutterActivity() {
                     }
                 }
 
+                "compressImageBytes" -> {
+                    val bytes = call.argument<ByteArray>("bytes")
+                    if (bytes == null || bytes.isEmpty()) {
+                        result.error("EMPTY_BYTES", "Image bytes are empty", null)
+                        return@setMethodCallHandler
+                    }
+                    Thread {
+                        try {
+                            val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                            if (decoded == null) {
+                                mainHandler.post {
+                                    result.error("DECODE_FAILED", "Could not decode image", null)
+                                }
+                                return@Thread
+                            }
+                            val target = Bitmap.createScaledBitmap(decoded, 240, 240, true)
+                            val baos = ByteArrayOutputStream()
+                            target.compress(Bitmap.CompressFormat.JPEG, 78, baos)
+                            if (target != decoded) decoded.recycle()
+                            decoded.recycle()
+                            val b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+                            mainHandler.post { result.success(b64) }
+                        } catch (e: Exception) {
+                            mainHandler.post { result.error("COMPRESS_FAILED", e.message, null) }
+                        }
+                    }.start()
+                }
+
                 "pickProfileImage" -> {
                     if (pendingImageResult != null) {
                         pendingImageResult?.success(null)
@@ -296,7 +324,7 @@ class MainActivity : FlutterActivity() {
         val uri = data.data!!
         Thread {
             try {
-                val base64 = decodeAndResizeToBase64(uri, maxSize = 240)
+                val base64 = decodeAndResizeToBase64(uri, maxSize = 800)
                 mainHandler.post { callback.success(base64) }
             } catch (e: Exception) {
                 mainHandler.post { callback.error("IMAGE_DECODE_FAILED", e.message, null) }
