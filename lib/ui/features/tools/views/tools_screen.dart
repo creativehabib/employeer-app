@@ -1,0 +1,980 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:employeer_app/data/services/bd_payscale_data.dart';
+import 'package:employeer_app/domain/models/deduction_item.dart';
+import 'package:employeer_app/domain/models/employee_profile.dart';
+import 'package:employeer_app/domain/models/leave_record.dart';
+import 'package:employeer_app/domain/models/reminder_item.dart';
+import 'package:employeer_app/domain/use_cases/service_calculator.dart';
+import 'package:employeer_app/ui/core/app_strings.dart';
+import 'package:employeer_app/ui/core/app_theme.dart';
+import 'package:employeer_app/ui/core/bn_formatters.dart';
+import 'package:employeer_app/ui/features/dashboard/view_models/employee_view_model.dart';
+
+class ToolsScreen extends StatefulWidget {
+  const ToolsScreen({
+    super.key,
+    required this.viewModel,
+    required this.languageController,
+  });
+
+  final EmployeeViewModel viewModel;
+  final LanguageController languageController;
+
+  @override
+  State<ToolsScreen> createState() => _ToolsScreenState();
+}
+
+class _ToolsScreenState extends State<ToolsScreen> {
+  Future<void> _showAddReminderDialog() async {
+    final lang = widget.languageController;
+    final bn = lang.isBn;
+    final titleCtrl = TextEditingController();
+    final descCtrl = TextEditingController();
+    var dueDate = DateTime.now().add(const Duration(days: 7));
+
+    final item = await showDialog<ReminderItem>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setModalState) => AlertDialog(
+          title: Text(lang.tr('Add Reminder', 'নতুন রিমাইন্ডার যোগ')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: titleCtrl,
+                decoration: InputDecoration(
+                  labelText: lang.tr('Title', 'শিরোনাম'),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: descCtrl,
+                decoration: InputDecoration(
+                  labelText: lang.tr('Description', 'বিবরণ'),
+                ),
+              ),
+              const SizedBox(height: 10),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.calendar_today_outlined),
+                title: Text(lang.tr('Date', 'তারিখ')),
+                subtitle: Text(BnFormatters.date(dueDate, isBn: bn)),
+                onTap: () async {
+                  final picked = await showDatePicker(
+                    context: context,
+                    initialDate: dueDate,
+                    firstDate:
+                        DateTime.now().subtract(const Duration(days: 30)),
+                    lastDate: DateTime(2045),
+                  );
+                  if (picked != null) {
+                    setModalState(() => dueDate = picked);
+                  }
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(lang.tr('Cancel', 'বাতিল')),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (titleCtrl.text.trim().isEmpty) return;
+                Navigator.pop(
+                  context,
+                  ReminderItem(
+                    id: 'rem_${DateTime.now().millisecondsSinceEpoch}',
+                    title: titleCtrl.text.trim(),
+                    description: descCtrl.text.trim(),
+                    dueDate: dueDate,
+                    category: ReminderCategory.custom,
+                  ),
+                );
+              },
+              child: Text(lang.tr('Save', 'সংরক্ষণ')),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (item != null) {
+      await widget.viewModel.addCustomReminder(item);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            content: Text(lang.tr('Reminder added', 'রিমাইন্ডার যোগ হয়েছে')),
+          ),
+        );
+      }
+    }
+  }
+
+  void _openPayScaleExplorer() {
+    final lang = widget.languageController;
+    final bn = lang.isBn;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.78,
+        builder: (context, scrollCtrl) => ListView.builder(
+          controller: scrollCtrl,
+          padding: const EdgeInsets.all(16),
+          itemCount: BdPayScaleData.grades.length + 1,
+          itemBuilder: (context, index) {
+            if (index == 0) {
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      lang.tr(
+                        'Bangladesh Pay Scale (2015 & 9th Scale 2026)',
+                        'বাংলাদেশ পে-স্কেল (২০১৫ ও ৯ম পে-স্কেল ২০২৬)',
+                      ),
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      lang.tr(
+                        '2026 Phased Basic: Jul 2026 (40%/50%) → Jan 2027 (70%/75%) → Jul 2027 (100%) • Full Allowances: Jan 2028',
+                        '২০২৬ বাস্তবায়ন: ১ জুলাই ২০২৬ (৪০%/৫০%) → ১ জানু ২০২৭ (৭০%/৭৫%) → ১ জুলাই ২০২৭ (১০০%) • পূর্ণ ভাতা: ১ জানু ২০২৮',
+                      ),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Theme.of(context).colorScheme.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }
+            final g = BdPayScaleData.grades[index - 1];
+            final scale26 = BdPayScaleData.payScale2026[g.grade];
+            return Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                title: Text(
+                  g.title(bn),
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                subtitle: Text(
+                  '2015: ${BnFormatters.taka(g.startBasic, isBn: bn)} - ${BnFormatters.taka(g.maxBasic, isBn: bn)}\n'
+                  '2026 (9th): ${BnFormatters.taka(scale26?.start ?? g.startBasic, isBn: bn)} - ${BnFormatters.taka(scale26?.max ?? g.maxBasic, isBn: bn)}',
+                ),
+                isThreeLine: true,
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  void _openPensionEstimator() {
+    final lang = widget.languageController;
+    final bn = lang.isBn;
+    final p = widget.viewModel.profile;
+    final basicCtrl =
+        TextEditingController(text: p.basicSalary.toStringAsFixed(0));
+    final yearsCtrl = TextEditingController(
+      text: ServiceCalculator.diffBetween(p.joiningDate, DateTime.now())
+          .years
+          .clamp(5, 25)
+          .toString(),
+    );
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setModalState) {
+          final basic = double.tryParse(basicCtrl.text) ?? p.basicSalary;
+          final years = int.tryParse(yearsCtrl.text) ?? 25;
+          final res = ServiceCalculator.estimatePension(
+            finalBasic: basic,
+            serviceYears: years,
+          );
+          final primary = Theme.of(context).colorScheme.primary;
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              4,
+              20,
+              MediaQuery.of(context).viewInsets.bottom + 24,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  lang.tr(
+                    'Pension & Gratuity Estimator',
+                    'পেনশন ও আনুতোষিক (Gratuity) ক্যালকুলেটর',
+                  ),
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: basicCtrl,
+                  keyboardType: TextInputType.number,
+                  onChanged: (_) => setModalState(() {}),
+                  decoration: InputDecoration(
+                    labelText: lang.tr('Final Basic Salary (৳)', 'শেষ মূল বেতন (৳)'),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: yearsCtrl,
+                  keyboardType: TextInputType.number,
+                  onChanged: (_) => setModalState(() {}),
+                  decoration: InputDecoration(
+                    labelText: lang.tr(
+                      'Service Years (5-25 yrs)',
+                      'মোট চাকরিকাল (৫-২৫ বছর)',
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Card(
+                  color: primary.withValues(alpha: 0.08),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              lang.tr('Gratuity Lump Sum:', 'এককালীন আনুতোষিক:'),
+                            ),
+                            Text(
+                              BnFormatters.taka(res.gratuityLumpSum, isBn: bn),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              lang.tr('Monthly Pension:', 'সম্ভাব্য মাসিক পেনশন:'),
+                            ),
+                            Text(
+                              BnFormatters.taka(res.monthlyPension, isBn: bn),
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16,
+                                color: primary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _openDurationCalculator() {
+    final lang = widget.languageController;
+    final bn = lang.isBn;
+    var fromDate = widget.viewModel.profile.joiningDate;
+    var toDate = DateTime.now();
+
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setModalState) {
+          final diff = ServiceCalculator.diffBetween(fromDate, toDate);
+          final primary = Theme.of(context).colorScheme.primary;
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  lang.tr(
+                    'Age & Service Duration Calculator',
+                    'বয়স ও চাকরিকাল ক্যালকুলেটর',
+                  ),
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ListTile(
+                  title: Text(lang.tr('Start Date', 'শুরুর তারিখ')),
+                  subtitle: Text(BnFormatters.date(fromDate, isBn: bn)),
+                  trailing: const Icon(Icons.edit_calendar_outlined),
+                  onTap: () async {
+                    final picked = await showDatePicker(
+                      context: context,
+                      initialDate: fromDate,
+                      firstDate: DateTime(1950),
+                      lastDate: DateTime(2050),
+                    );
+                    if (picked != null) setModalState(() => fromDate = picked);
+                  },
+                ),
+                ListTile(
+                  title: Text(lang.tr('End Date', 'শেষ তারিখ')),
+                  subtitle: Text(BnFormatters.date(toDate, isBn: bn)),
+                  trailing: const Icon(Icons.edit_calendar_outlined),
+                  onTap: () async {
+                    final picked = await showDatePicker(
+                      context: context,
+                      initialDate: toDate,
+                      firstDate: DateTime(1950),
+                      lastDate: DateTime(2050),
+                    );
+                    if (picked != null) setModalState(() => toDate = picked);
+                  },
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: primary.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(
+                    '${BnFormatters.duration(diff, isBn: bn)} (${BnFormatters.number(diff.totalDays, isBn: bn)} ${lang.tr('days', 'দিন')})',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                      color: primary,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _openTaxAndGpfEstimator() {
+    final lang = widget.languageController;
+    final bn = lang.isBn;
+    final profile = widget.viewModel.profile;
+    final slip = widget.viewModel.currentMonthPayslip;
+    final basicCtrl = TextEditingController(
+      text: slip.basicSalary.toStringAsFixed(0),
+    );
+    final grossCtrl = TextEditingController(
+      text: slip.grossSalary.toStringAsFixed(0),
+    );
+    final gpfCtrl = TextEditingController(text: '10');
+    double taxFreeThreshold = 375000;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setModalState) {
+          final basic = double.tryParse(basicCtrl.text) ?? slip.basicSalary;
+          final gross = double.tryParse(grossCtrl.text) ?? slip.grossSalary;
+          final gpfPct = double.tryParse(gpfCtrl.text) ?? 10;
+          final res = ServiceCalculator.calculateBangladeshIncomeTax(
+            monthlyBasic: basic,
+            monthlyGross: gross,
+            organizationType: profile.organizationType,
+            gpfPercent: gpfPct,
+            taxFreeThreshold: taxFreeThreshold,
+          );
+          final primary = Theme.of(context).colorScheme.primary;
+          final isGovt = profile.organizationType != OrganizationType.private;
+
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              4,
+              20,
+              MediaQuery.of(context).viewInsets.bottom + 24,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    lang.tr(
+                      'Bangladesh Income Tax & GPF Estimator',
+                      'বাংলাদেশ আয়কর (TDS) ও জিপিএফ এস্টিমেটর',
+                    ),
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    isGovt
+                        ? lang.tr(
+                            'Govt rule: 12× Basic + 2× Bonus + 20% Boishakhi are taxable (HRA/Medical/Edu exempt). Exceeding threshold triggers 10%+ slab & ৳5,000/yr minimum tax.',
+                            'সরকারি নিয়ম: ১২ মাসের বেসিক + ২ উৎসব বোনাস + ২০% বৈশাখী ভাতা করযোগ্য (বাড়িভাড়া/চিকিৎসা করমুক্ত)। সীমা ছাড়ালে ১০%+ স্ল্যাব ও ন্যূনতম ৳৫,০০০/বছর কর প্রযোজ্য।',
+                          )
+                        : lang.tr(
+                            'Private rule: 1/3rd of annual income (up to ৳5,00,000) is exempt; excess taxed at 10%+ progressive slabs.',
+                            'বেসরকারি নিয়ম: বাৎসরিক আয়ের ১/৩ অংশ (সর্বোচ্চ ৳৫,০০,০০০) করমুক্ত; অবশিষ্ট আয়ে ১০%+ স্ল্যাব কর প্রযোজ্য।',
+                          ),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .onSurface
+                              .withValues(alpha: 0.72),
+                        ),
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<double>(
+                    initialValue: taxFreeThreshold,
+                    isExpanded: true,
+                    decoration: InputDecoration(
+                      labelText: lang.tr('Tax-Free Income Limit', 'করমুক্ত আয়সীমা'),
+                    ),
+                    items: [
+                      DropdownMenuItem(
+                        value: 350000,
+                        child: Text(lang.tr('৳3,50,000 (FY 2025-26 General)', '৳৩,৫০,০০০ (২০২৫-২৬ অর্থবছর)')),
+                      ),
+                      DropdownMenuItem(
+                        value: 375000,
+                        child: Text(lang.tr('৳3,75,000 (৳26k+ Basic Threshold)', '৳৩,৭৫,০০০ (৳২৬,০০০+ বেসিক সীমা)')),
+                      ),
+                      DropdownMenuItem(
+                        value: 400000,
+                        child: Text(lang.tr('৳4,00,000 (AY 2026-27 General)', '৳৪,০০,০০০ (২০২৬-২৭ করবর্ষ সাধারণ)')),
+                      ),
+                      DropdownMenuItem(
+                        value: 450000,
+                        child: Text(lang.tr('৳4,50,000 (Women / 65+ Citizen)', '৳৪,৫০,০০০ (নারী / ৬৫+ প্রবীণ)')),
+                      ),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) setModalState(() => taxFreeThreshold = v);
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: basicCtrl,
+                    keyboardType: TextInputType.number,
+                    onChanged: (_) => setModalState(() {}),
+                    decoration: InputDecoration(
+                      labelText: lang.tr('Monthly Basic (৳)', 'মাসিক মূল বেতন (৳)'),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: grossCtrl,
+                          keyboardType: TextInputType.number,
+                          onChanged: (_) => setModalState(() {}),
+                          decoration: InputDecoration(
+                            labelText: lang.tr('Monthly Gross (৳)', 'মাসিক মোট বেতন (৳)'),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: gpfCtrl,
+                          keyboardType: TextInputType.number,
+                          onChanged: (_) => setModalState(() {}),
+                          decoration: InputDecoration(
+                            labelText: lang.tr('GPF / PF (%)', 'জিপিএফ / পিএফ (%)'),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Card(
+                    color: primary.withValues(alpha: 0.08),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(lang.tr('Annual Taxable Income:', 'বাৎসরিক করযোগ্য আয়:')),
+                              Text(
+                                BnFormatters.taka(res.annualTaxableIncome, isBn: bn),
+                                style: const TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(lang.tr('Annual GPF/PF Savings:', 'বাৎসরিক জিপিএফ সঞ্চয়:')),
+                              Text(
+                                BnFormatters.taka(res.annualGpf, isBn: bn),
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  color: primary,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                res.minimumTaxApplied
+                                    ? lang.tr('Estimated Annual Tax (Min Tax):', 'বাৎসরিক আয়কর (ন্যূনতম কর):')
+                                    : lang.tr('Estimated Annual Tax:', 'সম্ভাব্য বাৎসরিক আয়কর:'),
+                              ),
+                              Text(
+                                BnFormatters.taka(res.annualTax, isBn: bn),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  color: AppTheme.dangerRed,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const Divider(height: 16),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                lang.tr('Monthly Source Tax (TDS):', 'মাসিক আয়কর কর্তন (TDS):'),
+                                style: const TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                              Text(
+                                '${BnFormatters.taka(res.monthlyTax, isBn: bn)} (${res.effectivePercentOfBasic.toStringAsFixed(2)}%)',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 15,
+                                  color: AppTheme.dangerRed,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      icon: const Icon(Icons.playlist_add_check_rounded),
+                      label: Text(
+                        lang.tr(
+                          'Apply Monthly Tax to Payslip Deductions',
+                          'মাসিক আয়কর পে-স্লিপ কর্তনে যোগ/আপডেট করুন',
+                        ),
+                      ),
+                      onPressed: res.monthlyTax <= 0
+                          ? null
+                          : () async {
+                              final messenger = ScaffoldMessenger.of(this.context);
+                              await widget.viewModel.addOrUpdateDeduction(
+                                DeductionItem(
+                                  id: 'ded_income_tax_tds',
+                                  title: lang.tr('Income Tax (TDS)', 'আয়কর কর্তন (TDS)'),
+                                  value: res.monthlyTax,
+                                  valueType: DeductionValueType.fixed,
+                                  isActive: true,
+                                ),
+                              );
+                              if (!sheetContext.mounted) return;
+                              Navigator.pop(sheetContext);
+                              messenger.showSnackBar(
+                                SnackBar(
+                                  behavior: SnackBarBehavior.floating,
+                                  content: Text(
+                                    lang.tr(
+                                      'Monthly Income Tax deduction updated (${BnFormatters.taka(res.monthlyTax, isBn: false)})',
+                                      'মাসিক আয়কর কর্তন আপডেট হয়েছে (${BnFormatters.taka(res.monthlyTax, isBn: true)})',
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _openLeaveApplicationGenerator() {
+    final lang = widget.languageController;
+    final bn = lang.isBn;
+    final p = widget.viewModel.profile;
+    var selectedType = LeaveType.casual;
+    final daysCtrl = TextEditingController(text: '3');
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setModalState) {
+          final daysRaw = daysCtrl.text.trim().isEmpty ? '3' : daysCtrl.text.trim();
+          final daysBn = BnFormatters.toBanglaDigits(daysRaw);
+          final draft = bn
+              ? '''বরাবর,
+প্রধান কর্মকর্তা / কর্তৃপক্ষ
+${p.organizationName}
+
+বিষয়: ${selectedType.labelBn} মঞ্জুরের আবেদন।
+
+মহোদয়,
+যথাবিহীত সম্মানপূর্বক নিবেদন এই যে, আমি ${p.fullName}, পদবি: ${p.designation}। ব্যক্তিগত/পারিবারিক জরুরি প্রয়োজনে আগামী ... তারিখ থেকে মোট $daysBn দিনের ${selectedType.labelBn} প্রয়োজন।
+
+অতএব, অনুগ্রহপূর্বক আমাকে উক্ত $daysBn দিনের ছুটি মঞ্জুর করে বাধিত করবেন।
+
+বিনীত নিবেদক,
+${p.fullName}
+${p.designation}
+${p.organizationName}'''
+              : '''To,
+The Head of Department / Authority
+${p.organizationName}
+
+Subject: Application for ${selectedType.labelEn}.
+
+Sir/Madam,
+I respectfully request $daysRaw day(s) of ${selectedType.labelEn} starting from ... due to urgent personal/family reasons.
+
+Kindly approve my leave request and oblige.
+
+Sincerely,
+${p.fullName}
+${p.designation}
+${p.organizationName}''';
+
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              4,
+              20,
+              MediaQuery.of(context).viewInsets.bottom + 24,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    lang.tr(
+                      'Leave Application Generator',
+                      'ছুটির আবেদনপত্র জেনারেটর',
+                    ),
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<LeaveType>(
+                    initialValue: selectedType,
+                    decoration: InputDecoration(
+                      labelText: lang.tr('Leave Type', 'ছুটির ধরন'),
+                    ),
+                    items: LeaveType.values
+                        .map(
+                          (t) => DropdownMenuItem(
+                            value: t,
+                            child: Text(t.label(bn)),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) setModalState(() => selectedType = v);
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: daysCtrl,
+                    keyboardType: TextInputType.number,
+                    onChanged: (_) => setModalState(() {}),
+                    decoration: InputDecoration(
+                      labelText: lang.tr('Number of Days', 'দিনের সংখ্যা'),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: SelectableText(draft),
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: draft));
+                      Navigator.pop(context);
+                      ScaffoldMessenger.of(this.context).showSnackBar(
+                        SnackBar(
+                          behavior: SnackBarBehavior.floating,
+                          content: Text(
+                            lang.tr(
+                              'Application copied to clipboard',
+                              'আবেদনপত্র কপি করা হয়েছে',
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.copy_rounded),
+                    label: Text(lang.tr('Copy Application', 'আবেদন কপি করুন')),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        widget.viewModel,
+        widget.languageController,
+      ]),
+      builder: (context, _) {
+        final lang = widget.languageController;
+        final bn = lang.isBn;
+        final reminders = widget.viewModel.remindersFor(isBn: bn);
+        final primary = Theme.of(context).colorScheme.primary;
+
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text(
+              lang.tr('Employee Utility Tools', 'চাকরিজীবীদের প্রয়োজনীয় টুলস'),
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            const SizedBox(height: 12),
+            GridView.count(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              crossAxisCount: 2,
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              childAspectRatio: 1.25,
+              children: [
+                _ToolCard(
+                  icon: Icons.table_chart_rounded,
+                  title: lang.tr('Pay Scale Guide', 'পে-স্কেল গাইড'),
+                  subtitle: lang.tr('20 Grades & Steps', '১-২০ গ্রেড ও ইনক্রিমেন্ট'),
+                  color: primary,
+                  onTap: _openPayScaleExplorer,
+                ),
+                _ToolCard(
+                  icon: Icons.account_balance_rounded,
+                  title: lang.tr('Pension & Gratuity', 'পেনশন ও গ্র্যাচুইটি'),
+                  subtitle: lang.tr('Retirement Benefit', 'অবসর সুবিধা হিসাব'),
+                  color: AppTheme.accentGold,
+                  onTap: _openPensionEstimator,
+                ),
+                _ToolCard(
+                  icon: Icons.calculate_rounded,
+                  title: lang.tr('Age & Service', 'বয়স ও মেয়াদ'),
+                  subtitle: lang.tr('Date Duration Calc', 'তারিখ ব্যবধান হিসাব'),
+                  color: AppTheme.infoBlue,
+                  onTap: _openDurationCalculator,
+                ),
+                _ToolCard(
+                  icon: Icons.description_rounded,
+                  title: lang.tr('Leave Letter', 'ছুটির আবেদন'),
+                  subtitle: lang.tr('Instant Template', 'অফিসিয়াল টেমপ্লেট'),
+                  color: Colors.purple.shade600,
+                  onTap: _openLeaveApplicationGenerator,
+                ),
+                _ToolCard(
+                  icon: Icons.receipt_rounded,
+                  title: lang.tr('Tax & GPF', 'আয়কর ও জিপিএফ'),
+                  subtitle: lang.tr('Annual Estimator', 'বাৎসরিক হিসাব'),
+                  color: Colors.teal.shade700,
+                  onTap: _openTaxAndGpfEstimator,
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  lang.tr('Smart Reminders', 'স্মার্ট রিমাইন্ডার তালিকা'),
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleMedium
+                      ?.copyWith(fontWeight: FontWeight.bold),
+                ),
+                TextButton.icon(
+                  onPressed: _showAddReminderDialog,
+                  icon: const Icon(Icons.add_alarm_rounded),
+                  label: Text(lang.tr('Add', 'যোগ করুন')),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            for (final rem in reminders)
+              Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  leading: rem.isAutoGenerated
+                      ? CircleAvatar(
+                          backgroundColor:
+                              AppTheme.infoBlue.withValues(alpha: 0.14),
+                          child: const Icon(
+                            Icons.auto_awesome_rounded,
+                            color: AppTheme.infoBlue,
+                          ),
+                        )
+                      : Checkbox(
+                          value: rem.isCompleted,
+                          onChanged: (_) =>
+                              widget.viewModel.toggleCustomReminder(rem.id),
+                        ),
+                  title: Text(
+                    rem.title,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      decoration:
+                          rem.isCompleted ? TextDecoration.lineThrough : null,
+                    ),
+                  ),
+                  subtitle: Text(
+                    '${BnFormatters.date(rem.dueDate, isBn: bn)} • ${rem.description}',
+                  ),
+                  trailing: rem.isAutoGenerated
+                      ? Chip(
+                          label: Text(
+                            rem.category.label(bn),
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                        )
+                      : IconButton(
+                          icon: const Icon(Icons.delete_outline_rounded),
+                          onPressed: () =>
+                              widget.viewModel.deleteCustomReminder(rem.id),
+                        ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _ToolCard extends StatelessWidget {
+  const _ToolCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.color,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      color.withValues(alpha: 0.18),
+                      color.withValues(alpha: 0.08),
+                    ],
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: color),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                title,
+                style:
+                    const TextStyle(fontWeight: FontWeight.bold, fontSize: 14.5),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context)
+                      .colorScheme
+                      .onSurface
+                      .withValues(alpha: 0.65),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

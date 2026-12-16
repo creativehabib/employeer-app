@@ -1,0 +1,129 @@
+import 'package:flutter/material.dart';
+import 'package:employeer_app/data/repositories/employee_repository.dart';
+import 'package:employeer_app/data/services/local_storage_service.dart';
+import 'package:employeer_app/ui/core/app_strings.dart';
+import 'package:employeer_app/ui/core/app_theme.dart';
+import 'package:employeer_app/ui/features/auth/view_models/auth_view_model.dart';
+import 'package:employeer_app/ui/features/auth/views/email_verification_screen.dart';
+import 'package:employeer_app/ui/features/auth/views/login_screen.dart';
+import 'package:employeer_app/ui/features/dashboard/views/main_shell.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final localStorage = await LocalStorageService.create();
+  final firebaseReady = await EmployeeRepository.tryInitFirebase();
+  final repository = EmployeeRepository(
+    localStorage: localStorage,
+    firebaseReady: firebaseReady,
+  );
+  final languageController = LanguageController(storage: localStorage);
+  final themeController = ThemeController(storage: localStorage);
+
+  runApp(
+    EmployeerApp(
+      repository: repository,
+      languageController: languageController,
+      themeController: themeController,
+    ),
+  );
+}
+
+class EmployeerApp extends StatefulWidget {
+  const EmployeerApp({
+    super.key,
+    required this.repository,
+    this.languageController,
+    this.themeController,
+  });
+
+  final EmployeeRepository repository;
+  final LanguageController? languageController;
+  final ThemeController? themeController;
+
+  @override
+  State<EmployeerApp> createState() => _EmployeerAppState();
+}
+
+class _EmployeerAppState extends State<EmployeerApp> {
+  late final AuthViewModel _authViewModel;
+  late final LanguageController _languageController;
+  late final ThemeController _themeController;
+
+  @override
+  void initState() {
+    super.initState();
+    _authViewModel = AuthViewModel(repository: widget.repository)
+      ..restoreSession();
+    _languageController = widget.languageController ?? LanguageController();
+    _themeController = widget.themeController ?? ThemeController();
+  }
+
+  @override
+  void dispose() {
+    _authViewModel.dispose();
+    if (widget.languageController == null) {
+      _languageController.dispose();
+    }
+    if (widget.themeController == null) {
+      _themeController.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        _authViewModel,
+        _languageController,
+        _themeController,
+      ]),
+      builder: (context, _) {
+        final preset = _themeController.colorPreset;
+        return MaterialApp(
+          title: _languageController.tr(
+            'Service Companion',
+            'চাকরিজীবী সাথী',
+          ),
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.light(preset),
+          darkTheme: AppTheme.dark(preset),
+          themeMode: _themeController.themeMode,
+          home: _buildHome(),
+        );
+      },
+    );
+  }
+
+  Widget _buildHome() {
+    if (_authViewModel.isLoading && !_authViewModel.isAuthenticated) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    final user = _authViewModel.currentUser;
+    if (user == null) {
+      return LoginScreen(
+        authViewModel: _authViewModel,
+        languageController: _languageController,
+      );
+    }
+
+    if (!user.isEmailVerified) {
+      return EmailVerificationScreen(
+        authViewModel: _authViewModel,
+        languageController: _languageController,
+      );
+    }
+
+    return MainShell(
+      key: ValueKey(user.id),
+      repository: widget.repository,
+      authViewModel: _authViewModel,
+      languageController: _languageController,
+      themeController: _themeController,
+      profile: user,
+    );
+  }
+}
