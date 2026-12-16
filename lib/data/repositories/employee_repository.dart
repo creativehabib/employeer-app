@@ -254,11 +254,15 @@ class EmployeeRepository {
     await _local.remove(_currentUidKey);
   }
 
-  Future<void> saveProfile(EmployeeProfile profile) async {
+  Future<({bool syncedToCloud, String? cloudError})> saveProfile(
+    EmployeeProfile profile,
+  ) async {
     await _saveLocalUser(profile);
-    if (_firebaseReady && profile.isEmailVerified) {
-      await _upsertFirestoreProfile(profile);
+    if (!_firebaseReady || !profile.isEmailVerified) {
+      return (syncedToCloud: false, cloudError: null);
     }
+    final err = await _upsertFirestoreProfile(profile);
+    return (syncedToCloud: err == null, cloudError: err);
   }
 
   Future<UserWorkspaceData> loadWorkspace(EmployeeProfile profile) async {
@@ -266,13 +270,20 @@ class EmployeeRepository {
       try {
         final db = FirebaseFirestore.instance;
         final empDoc = db.collection('employees').doc(profile.id);
+        final remoteProfile = await _fetchFirestoreProfile(profile.id);
+        final activeProfile = remoteProfile != null
+            ? remoteProfile.copyWith(isEmailVerified: true)
+            : profile;
+        if (remoteProfile != null) {
+          await _saveLocalUser(activeProfile);
+        }
         final dedSnap = await empDoc.collection('deductions').get();
         final loanSnap = await empDoc.collection('loans').get();
         final leaveSnap = await empDoc.collection('leaves').get();
         final remSnap = await empDoc.collection('reminders').get();
 
         return UserWorkspaceData(
-          profile: profile,
+          profile: activeProfile,
           deductions: dedSnap.docs
               .map((d) => DeductionItem.fromMap({...d.data(), 'id': d.id}))
               .toList(),
@@ -474,6 +485,20 @@ class EmployeeRepository {
     } catch (_) {}
   }
 
+  Map<String, dynamic> _normalizeFirestoreMap(
+    Map<String, dynamic> raw,
+    String docId,
+  ) {
+    final normalized = <String, dynamic>{...raw, 'id': docId};
+    for (final key in ['dateOfBirth', 'joiningDate', 'lastRecreationLeaveDate', 'createdAt']) {
+      final val = normalized[key];
+      if (val is Timestamp) {
+        normalized[key] = val.toDate().toIso8601String();
+      }
+    }
+    return normalized;
+  }
+
   Future<EmployeeProfile?> _fetchFirestoreProfile(String uid) async {
     try {
       final doc = await FirebaseFirestore.instance
@@ -481,19 +506,44 @@ class EmployeeRepository {
           .doc(uid)
           .get();
       if (!doc.exists || doc.data() == null) return null;
-      return EmployeeProfile.fromMap({...doc.data()!, 'id': doc.id});
+      return EmployeeProfile.fromMap(
+        _normalizeFirestoreMap(doc.data()!, doc.id),
+      );
     } catch (_) {
       return null;
     }
   }
 
-  Future<void> _upsertFirestoreProfile(EmployeeProfile profile) async {
+  Future<String?> _upsertFirestoreProfile(EmployeeProfile profile) async {
+    final docRef = FirebaseFirestore.instance.collection('employees').doc(profile.id);
+    final fullMap = profile.toMap();
+    final mutableMap = Map<String, dynamic>.from(fullMap)
+      ..remove('id')
+      ..remove('role')
+      ..remove('isActive')
+      ..remove('createdAt');
     try {
-      await FirebaseFirestore.instance
-          .collection('employees')
-          .doc(profile.id)
-          .set(profile.toMap(), SetOptions(merge: true));
-    } catch (_) {}
+      await docRef.update(mutableMap);
+      return null;
+    } on FirebaseException catch (e) {
+      if (e.code == 'not-found') {
+        try {
+          await docRef.set(fullMap);
+          return null;
+        } on FirebaseException catch (createErr) {
+          return createErr.code == 'permission-denied'
+              ? 'Firestore permission denied. Publish updated firestore.rules.'
+              : (createErr.message ?? createErr.code);
+        } catch (createErr) {
+          return createErr.toString();
+        }
+      }
+      return e.code == 'permission-denied'
+          ? 'Firestore permission denied. Publish updated firestore.rules.'
+          : (e.message ?? e.code);
+    } catch (e) {
+      return e.toString();
+    }
   }
 
   Map<String, EmployeeProfile> _loadAllLocalUsers() {

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import '../../domain/models/app_update_info.dart';
 
 enum UpdateLaunchMode {
   apkInstaller,
@@ -38,6 +39,25 @@ class AppUpdateService {
         downloadProgress.value = val;
       }
     });
+  }
+
+  /// Syncs AppUpdateInfo with the real installed Android versionName & versionCode.
+  static Future<void> initInstalledVersion() async {
+    _ensureHandler();
+    try {
+      final info = await _channel.invokeMapMethod<String, dynamic>(
+        'getAppVersionInfo',
+      );
+      if (info != null) {
+        final version = info['version'] as String?;
+        final build = (info['build'] as num?)?.toInt();
+        if (version != null && build != null) {
+          AppUpdateInfo.setInstalledVersion(version, build);
+        }
+      }
+    } on MissingPluginException {
+      // Safe no-op in tests/non-Android targets.
+    } catch (_) {}
   }
 
   /// Opens Android gallery / photo picker and returns a compressed Base64 JPEG

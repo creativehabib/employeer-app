@@ -116,13 +116,16 @@ class EmployeeViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> updateProfile(EmployeeProfile updated) async {
+  Future<({bool syncedToCloud, String? cloudError})> updateProfile(
+    EmployeeProfile updated,
+  ) async {
     _profile = updated;
-    await _repository.saveProfile(updated);
+    final res = await _repository.saveProfile(updated);
     if (_profile.isAdmin) {
       _allEmployees = await _repository.fetchAllEmployees();
     }
     notifyListeners();
+    return res;
   }
 
   // Calculated domain getters

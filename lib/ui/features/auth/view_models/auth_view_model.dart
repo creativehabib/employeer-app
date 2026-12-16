@@ -122,9 +122,14 @@ class AuthViewModel extends ChangeNotifier {
     }
   }
 
-  Future<void> updateSessionProfile(EmployeeProfile updated) async {
+  Future<void> updateSessionProfile(
+    EmployeeProfile updated, {
+    bool persist = true,
+  }) async {
     _currentUser = updated;
-    await _repository.saveProfile(updated);
+    if (persist) {
+      await _repository.saveProfile(updated);
+    }
     notifyListeners();
   }
 

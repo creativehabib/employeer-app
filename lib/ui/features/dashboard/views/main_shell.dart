@@ -100,8 +100,10 @@ class _MainShellState extends State<MainShell> {
           profile: _employeeVm.profile,
           languageController: widget.languageController,
           onSave: (updated) async {
-            await _employeeVm.updateProfile(updated);
-            await widget.authViewModel.updateSessionProfile(updated);
+            final res = await _employeeVm.updateProfile(updated);
+            await widget.authViewModel
+                .updateSessionProfile(updated, persist: false);
+            return res;
           },
         ),
       ),

@@ -19,7 +19,7 @@ class ProfileSetupScreen extends StatefulWidget {
 
   final EmployeeProfile profile;
   final LanguageController languageController;
-  final Future<void> Function(EmployeeProfile updated) onSave;
+  final Future<dynamic> Function(EmployeeProfile updated) onSave;
 
   @override
   State<ProfileSetupScreen> createState() => _ProfileSetupScreenState();
@@ -146,10 +146,12 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
         clearPre2026Basic: preBasic == null || preBasic <= 0,
         postingArea: _postingArea,
         childrenCount: _childrenCount,
-        createdAt: DateTime.now(),
+        createdAt: widget.profile.createdAt ?? DateTime.now(),
         houseRentPercent: BdPayScaleData.calculateHouseRent(
           basicSalary: (preBasic != null && preBasic > 0) ? preBasic : currentBasic,
           area: _postingArea,
+          payGrade: _payGrade,
+          asOf: DateTime.now(),
           customPercent: double.tryParse(_houseRentCtrl.text) ?? 45,
         ).percent,
         medicalAllowance: double.tryParse(_medicalCtrl.text) ?? 1500,
@@ -163,7 +165,11 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
         photoBase64: _photoBase64,
         clearPhotoBase64: _photoBase64 == null || _photoBase64!.isEmpty,
       );
-      await widget.onSave(updated);
+      final saveRes = await widget.onSave(updated);
+      String? cloudErr;
+      if (saveRes is ({bool syncedToCloud, String? cloudError})) {
+        cloudErr = saveRes.cloudError;
+      }
       if (mounted) {
         final messenger = ScaffoldMessenger.of(context);
         final lang = widget.languageController;
@@ -173,11 +179,17 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
           ..showSnackBar(
             SnackBar(
               behavior: SnackBarBehavior.floating,
+              duration: Duration(seconds: cloudErr != null ? 5 : 2),
               content: Text(
-                lang.tr(
-                  'Profile & salary settings saved',
-                  'প্রোফাইল ও বেতন সেটিংস সংরক্ষিত হয়েছে',
-                ),
+                cloudErr != null
+                    ? lang.tr(
+                        'Saved locally only — Cloud sync failed: $cloudErr',
+                        'ফোনে সেভ হয়েছে, কিন্তু Firebase সার্ভারে যায়নি: $cloudErr',
+                      )
+                    : lang.tr(
+                        'Profile & salary settings saved',
+                        'প্রোফাইল ও বেতন সেটিংস সংরক্ষিত হয়েছে',
+                      ),
               ),
             ),
           );

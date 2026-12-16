@@ -11,8 +11,17 @@ class AppUpdateInfo {
     this.updatedAt,
   });
 
-  static const String currentAppVersion = '1.0.0';
-  static const int currentAppBuild = 1;
+  static String currentAppVersion = '1.0.1';
+  static int currentAppBuild = 3002;
+
+  static void setInstalledVersion(String version, int build) {
+    if (version.trim().isNotEmpty) {
+      currentAppVersion = version.trim();
+    }
+    if (build > 0) {
+      currentAppBuild = build;
+    }
+  }
 
   final String latestVersion;
   final int latestBuild;
@@ -22,9 +31,11 @@ class AppUpdateInfo {
   final bool isForceUpdate;
   final DateTime? updatedAt;
 
-  bool get isUpdateAvailable =>
-      latestBuild > currentAppBuild ||
-      _compareSemver(latestVersion, currentAppVersion) > 0;
+  bool get isUpdateAvailable {
+    final semverCmp = _compareSemver(latestVersion, currentAppVersion);
+    if (semverCmp != 0) return semverCmp > 0;
+    return latestBuild > currentAppBuild;
+  }
 
   static int _compareSemver(String a, String b) {
     final pa = a.split('.').map((e) => int.tryParse(e) ?? 0).toList();

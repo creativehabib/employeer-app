@@ -30,11 +30,12 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     final lang = widget.languageController;
     final current = widget.viewModel.appUpdateInfo;
     final verCtrl = TextEditingController(
-      text: current?.latestVersion ?? '1.1.0',
+      text: current?.latestVersion ?? AppUpdateInfo.currentAppVersion,
     );
-    final buildCtrl = TextEditingController(
-      text: '${(current?.latestBuild ?? AppUpdateInfo.currentAppBuild) + 1}',
-    );
+    final nextSuggestedBuild =
+        ((current?.latestBuild ?? AppUpdateInfo.currentAppBuild) + 1)
+            .clamp(2, 999999);
+    final buildCtrl = TextEditingController(text: '$nextSuggestedBuild');
     final titleCtrl = TextEditingController(
       text: current?.titleBn ??
           lang.tr('New App Update Available', 'নতুন অ্যাপ আপডেট এসেছে'),

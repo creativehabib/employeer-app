@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:employeer_app/data/repositories/employee_repository.dart';
+import 'package:employeer_app/data/services/app_update_service.dart';
 import 'package:employeer_app/data/services/local_storage_service.dart';
 import 'package:employeer_app/ui/core/app_strings.dart';
 import 'package:employeer_app/ui/core/app_theme.dart';
@@ -10,6 +11,7 @@ import 'package:employeer_app/ui/features/dashboard/views/main_shell.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await AppUpdateService.initInstalledVersion();
   final localStorage = await LocalStorageService.create();
   final firebaseReady = await EmployeeRepository.tryInitFirebase();
   final repository = EmployeeRepository(
