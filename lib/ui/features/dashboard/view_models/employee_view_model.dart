@@ -44,10 +44,12 @@ class EmployeeViewModel extends ChangeNotifier {
   bool get hasAppUpdate => _appUpdateInfo?.isUpdateAvailable ?? false;
 
   StreamSubscription<AppUpdateInfo?>? _appUpdateSub;
+  StreamSubscription<EmployeeProfile?>? _profileSub;
 
   @override
   void dispose() {
     _appUpdateSub?.cancel();
+    _profileSub?.cancel();
     super.dispose();
   }
 
@@ -67,6 +69,16 @@ class EmployeeViewModel extends ChangeNotifier {
         (info) {
           if (info != null) {
             _appUpdateInfo = info;
+            notifyListeners();
+          }
+        },
+        onError: (_) {},
+      );
+      _profileSub?.cancel();
+      _profileSub = _repository.watchEmployeeProfile(_profile.id).listen(
+        (remote) {
+          if (remote != null) {
+            _profile = remote;
             notifyListeners();
           }
         },

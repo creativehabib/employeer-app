@@ -499,18 +499,46 @@ class EmployeeRepository {
     return normalized;
   }
 
+  /// Real-time stream of `/employees/{uid}` so profile edits & photos sync across devices live.
+  Stream<EmployeeProfile?> watchEmployeeProfile(String uid) {
+    if (!_firebaseReady) return const Stream.empty();
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || !user.emailVerified) return const Stream.empty();
+    return FirebaseFirestore.instance
+        .collection('employees')
+        .doc(uid)
+        .snapshots()
+        .map((doc) {
+      if (!doc.exists || doc.data() == null) return null;
+      final profile = EmployeeProfile.fromMap(
+        _normalizeFirestoreMap(doc.data()!, doc.id),
+      );
+      _saveLocalUser(profile);
+      return profile;
+    });
+  }
+
   Future<EmployeeProfile?> _fetchFirestoreProfile(String uid) async {
     try {
-      final doc = await FirebaseFirestore.instance
-          .collection('employees')
-          .doc(uid)
-          .get();
+      final ref = FirebaseFirestore.instance.collection('employees').doc(uid);
+      final doc = await ref.get(const GetOptions(source: Source.server));
       if (!doc.exists || doc.data() == null) return null;
       return EmployeeProfile.fromMap(
         _normalizeFirestoreMap(doc.data()!, doc.id),
       );
     } catch (_) {
-      return null;
+      try {
+        final doc = await FirebaseFirestore.instance
+            .collection('employees')
+            .doc(uid)
+            .get();
+        if (!doc.exists || doc.data() == null) return null;
+        return EmployeeProfile.fromMap(
+          _normalizeFirestoreMap(doc.data()!, doc.id),
+        );
+      } catch (_) {
+        return null;
+      }
     }
   }
 
