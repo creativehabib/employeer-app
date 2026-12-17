@@ -94,11 +94,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Publish App Update'), findsOneWidget);
       expect(find.text('Build # (Auto)'), findsOneWidget);
-      expect(find.text('3004'), findsWidgets);
+      expect(find.text('3005'), findsWidgets);
       await tester.tap(find.byIcon(Icons.add_circle_outline_rounded));
       await tester.pumpAndSettle();
-      expect(find.text('1.0.4'), findsWidgets);
-      expect(find.text('3005'), findsWidgets);
+      expect(find.text('1.0.5'), findsWidgets);
+      expect(find.text('3006'), findsWidgets);
       expect(find.text('Use GitHub Release URL Template'), findsOneWidget);
       expect(find.text('Publish Update'), findsOneWidget);
       await tester.scrollUntilVisible(
