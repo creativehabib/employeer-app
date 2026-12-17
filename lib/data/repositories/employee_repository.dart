@@ -119,6 +119,13 @@ class EmployeeRepository {
     return profile;
   }
 
+  AuthException _inactiveAccountException() {
+    return AuthException(
+      'Your account is inactive. Please contact Admin.\n'
+      'আপনার অ্যাকাউন্টটি নিষ্ক্রিয় (Inactive) রয়েছে। অনুগ্রহ করে অ্যাডমিনের সাথে যোগাযোগ করুন।',
+    );
+  }
+
   /// Signs in an existing user with email and password.
   Future<EmployeeProfile> signIn({
     required String email,
@@ -147,6 +154,11 @@ class EmployeeRepository {
           if (remote != null) {
             final synced = remote.copyWith(isEmailVerified: true);
             await _saveLocalUser(synced);
+            if (!synced.isActive) {
+              await FirebaseAuth.instance.signOut();
+              await _local.remove(_currentUidKey);
+              throw _inactiveAccountException();
+            }
             return synced;
           }
         }
@@ -154,6 +166,11 @@ class EmployeeRepository {
         if (local != null) {
           final updated = local.copyWith(isEmailVerified: refreshed.emailVerified);
           await _saveLocalUser(updated);
+          if (!updated.isActive) {
+            await FirebaseAuth.instance.signOut();
+            await _local.remove(_currentUidKey);
+            throw _inactiveAccountException();
+          }
           if (refreshed.emailVerified) {
             await _upsertFirestoreProfile(updated);
           }
@@ -189,7 +206,7 @@ class EmployeeRepository {
       throw AuthException('পাসওয়ার্ড সঠিক নয়।');
     }
     if (!profile.isActive) {
-      throw AuthException('অ্যাডমিন কর্তৃক আপনার অ্যাকাউন্টটি সাময়িকভাবে স্থগিত রয়েছে।');
+      throw _inactiveAccountException();
     }
     await _local.setString(_currentUidKey, profile.id);
     return profile;

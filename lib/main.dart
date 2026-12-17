@@ -5,6 +5,7 @@ import 'package:employeer_app/data/services/local_storage_service.dart';
 import 'package:employeer_app/ui/core/app_strings.dart';
 import 'package:employeer_app/ui/core/app_theme.dart';
 import 'package:employeer_app/ui/features/auth/view_models/auth_view_model.dart';
+import 'package:employeer_app/ui/features/auth/views/account_suspended_screen.dart';
 import 'package:employeer_app/ui/features/auth/views/email_verification_screen.dart';
 import 'package:employeer_app/ui/features/auth/views/login_screen.dart';
 import 'package:employeer_app/ui/features/dashboard/views/main_shell.dart';
@@ -114,6 +115,13 @@ class _EmployeerAppState extends State<EmployeerApp> {
 
     if (!user.isEmailVerified) {
       return EmailVerificationScreen(
+        authViewModel: _authViewModel,
+        languageController: _languageController,
+      );
+    }
+
+    if (!user.isActive) {
+      return AccountSuspendedScreen(
         authViewModel: _authViewModel,
         languageController: _languageController,
       );

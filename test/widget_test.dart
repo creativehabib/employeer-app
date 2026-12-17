@@ -150,8 +150,69 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('New App Update Available'));
       await tester.pumpAndSettle();
-      expect(find.text('NEW VERSION AVAILABLE'), findsOneWidget);
+      expect(find.text('MANDATORY UPDATE'), findsOneWidget);
       expect(find.text('Update Now'), findsOneWidget);
+      await tester.tap(find.text('Close Preview'));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // Verify mandatory update locks out non-admin employees completely
+      await tester.tap(find.byIcon(Icons.logout_rounded));
+      await tester.pumpAndSettle(const Duration(seconds: 4));
+      await tester.ensureVisible(find.text('Demo Employee'));
+      await tester.tap(find.text('Demo Employee'));
+      await tester.pumpAndSettle();
+      expect(find.text('Update Required'), findsOneWidget);
+      expect(
+        find.text(
+          'Please update the app to continue. You cannot use any features until you install the latest version.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Employee Dashboard'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Deactivated employee cannot sign in and sees Contact Admin message',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final localStorage = await LocalStorageService.create();
+      final repo = EmployeeRepository(
+        localStorage: localStorage,
+        firebaseReady: false,
+      );
+
+      await tester.pumpWidget(EmployeerApp(repository: repo));
+      await tester.pumpAndSettle();
+
+      // Sign in as Admin and toggle Demo Employee inactive
+      await tester.ensureVisible(find.text('Demo Admin'));
+      await tester.tap(find.text('Demo Admin'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.admin_panel_settings_outlined));
+      await tester.pumpAndSettle();
+
+      final toggle = find.byType(Switch).first;
+      await tester.drag(find.byType(ListView).last, const Offset(0, -450));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(toggle);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+
+      // Sign out and attempt to sign in as Demo Employee
+      await tester.tap(find.byIcon(Icons.logout_rounded));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Demo Employee'));
+      await tester.tap(find.text('Demo Employee'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('Your account is inactive. Please contact Admin.'),
+        findsOneWidget,
+      );
+      expect(find.text('Employee Dashboard'), findsNothing);
     },
   );
 }

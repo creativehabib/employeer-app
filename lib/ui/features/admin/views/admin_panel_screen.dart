@@ -92,7 +92,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     final urlCtrl = TextEditingController(
       text: current?.updateUrl ?? '',
     );
-    var isForce = current?.isForceUpdate ?? false;
+    var isForce = true;
 
     final published = await showModalBottomSheet<AppUpdateInfo>(
       context: context,

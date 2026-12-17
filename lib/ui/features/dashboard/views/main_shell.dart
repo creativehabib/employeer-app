@@ -40,6 +40,7 @@ class _MainShellState extends State<MainShell> {
   late final EmployeeViewModel _employeeVm;
   int _selectedIndex = 0;
   String? _handledUpdateKey;
+  bool _suspensionHandled = false;
 
   @override
   void initState() {
@@ -53,6 +54,18 @@ class _MainShellState extends State<MainShell> {
   }
 
   void _handleAppUpdateSignal() {
+    if (!_employeeVm.profile.isActive && !_suspensionHandled && mounted) {
+      _suspensionHandled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        widget.authViewModel.updateSessionProfile(
+          _employeeVm.profile,
+          persist: false,
+        );
+      });
+      return;
+    }
+
     final info = _employeeVm.appUpdateInfo;
     if (info == null || !info.isUpdateAvailable) return;
     final key =
@@ -71,8 +84,8 @@ class _MainShellState extends State<MainShell> {
             ),
     );
 
-    // Enforce mandatory updates automatically for employees on screen.
-    if (info.isForceUpdate && !_employeeVm.profile.isAdmin && mounted) {
+    // Show optional updates as a dismissible dialog; mandatory updates use MandatoryUpdateScreen.
+    if (!info.isForceUpdate && !_employeeVm.profile.isAdmin && mounted) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         showAppUpdateDialog(
@@ -134,6 +147,19 @@ class _MainShellState extends State<MainShell> {
       builder: (context, _) {
         final lang = widget.languageController;
         final isAdmin = widget.profile.isAdmin;
+        final updateInfo = _employeeVm.appUpdateInfo;
+
+        if (!isAdmin &&
+            updateInfo != null &&
+            updateInfo.isUpdateAvailable &&
+            updateInfo.isForceUpdate) {
+          return MandatoryUpdateScreen(
+            info: updateInfo,
+            lang: lang,
+            onRecheck: _employeeVm.refreshAppUpdate,
+            onSignOut: widget.authViewModel.signOut,
+          );
+        }
 
         final pages = <Widget>[
           DashboardScreen(
