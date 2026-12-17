@@ -427,5 +427,39 @@ void main() {
       expect(bytes.length, greaterThan(500));
       expect(String.fromCharCodes(bytes.take(4)), '%PDF');
     });
+
+    test('projects GPF compound corpus and generates iBAS++ Fixation PDF', () async {
+      final gpf = ServiceCalculator.projectGpfFund(
+        monthlyBasic: 30080,
+        yearsRemaining: 10,
+        gpfPercent: 10,
+        currentBalance: 100000,
+      );
+      expect(gpf.totalPrincipal, greaterThan(450000));
+      expect(gpf.totalInterest, greaterThan(400000));
+      expect(gpf.closingBalance, greaterThan(gpf.totalPrincipal));
+
+      final userProfile = sampleProfile.copyWith(
+        payGrade: 10,
+        basicSalary: 30080,
+        pre2026Basic: 19460,
+        postingArea: PostingArea.dhakaCity,
+        childrenCount: 1,
+        otherAllowance: 0,
+        createdAt: DateTime(2026, 12, 17),
+      );
+      final jan2028Slip = ServiceCalculator.buildPayslip(
+        profile: userProfile,
+        deductions: const [],
+        loans: const [],
+        now: DateTime(2028, 1, 1),
+      );
+      final fixationBytes = await PayslipPdfService.buildIbasFixationPdf(
+        profile: userProfile,
+        jan2028Slip: jan2028Slip,
+      );
+      expect(fixationBytes.length, greaterThan(500));
+      expect(String.fromCharCodes(fixationBytes.take(4)), '%PDF');
+    });
   });
 }

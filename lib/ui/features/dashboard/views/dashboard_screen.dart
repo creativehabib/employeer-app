@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:employeer_app/domain/models/app_update_info.dart';
+import 'package:employeer_app/domain/models/employee_profile.dart';
+import 'package:employeer_app/domain/models/monthly_payslip.dart';
 import 'package:employeer_app/ui/core/app_strings.dart';
 import 'package:employeer_app/ui/core/app_theme.dart';
 import 'package:employeer_app/ui/core/bn_formatters.dart';
@@ -218,6 +220,18 @@ class DashboardScreen extends StatelessWidget {
                 },
               ),
               const SizedBox(height: 16),
+              if (p.organizationType != OrganizationType.private &&
+                  p.payGrade > 0) ...[
+                _Jan2028SalaryPreviewCard(
+                  jan2028Slip: viewModel.jan2028Payslip(isBn: bn),
+                  postingArea: p.postingArea.label(bn),
+                  lang: lang,
+                  isBn: bn,
+                  accent: preset.primary,
+                  onTap: () => onNavigateTab(1),
+                ),
+                const SizedBox(height: 16),
+              ],
               _LeaveSummaryCard(
                 casualUsed: viewModel.casualLeaveUsedThisYear,
                 casualLimit: p.casualLeaveLimit,
@@ -835,6 +849,157 @@ class _LeaveSummaryCard extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Jan2028SalaryPreviewCard extends StatelessWidget {
+  const _Jan2028SalaryPreviewCard({
+    required this.jan2028Slip,
+    required this.postingArea,
+    required this.lang,
+    required this.isBn,
+    required this.accent,
+    required this.onTap,
+  });
+
+  final MonthlyPayslip jan2028Slip;
+  final String postingArea;
+  final LanguageController lang;
+  final bool isBn;
+  final Color accent;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final onSurface = Theme.of(context).colorScheme.onSurface;
+    return Card(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          lang.tr(
+                            'Jan 2028 Full Pay Scale Preview',
+                            'জানুয়ারি ২০২৮ পূর্ণাঙ্গ বেতন প্রিভিউ',
+                          ),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '$postingArea • ${lang.tr('iBAS++ 2026 Full Rollout', 'iBAS++ পূর্ণ স্কেল ও ভাতাদি')}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: onSurface.withValues(alpha: 0.65),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      BnFormatters.taka(jan2028Slip.grossSalary, isBn: isBn),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15,
+                        color: accent,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  _MiniBadge(
+                    label:
+                        '${lang.tr('Basic', 'মূল')}: ${BnFormatters.taka(jan2028Slip.basicSalary, isBn: isBn)}',
+                    color: accent,
+                  ),
+                  _MiniBadge(
+                    label:
+                        '${lang.tr('HRA', 'বাড়িভাড়া')} ${BnFormatters.number(jan2028Slip.houseRentPercent, isBn: isBn)}%: ${BnFormatters.taka(jan2028Slip.houseRentAllowance, isBn: isBn)}',
+                    color: AppTheme.infoBlue,
+                  ),
+                  _MiniBadge(
+                    label:
+                        '${lang.tr('Medical', 'চিকিৎসা')}: ${BnFormatters.taka(jan2028Slip.medicalAllowance, isBn: isBn)}',
+                    color: Colors.teal.shade700,
+                  ),
+                  if (jan2028Slip.mobileAllowance > 0)
+                    _MiniBadge(
+                      label:
+                          '${lang.tr('Mobile', 'মোবাইল')}: ${BnFormatters.taka(jan2028Slip.mobileAllowance, isBn: isBn)}',
+                      color: AppTheme.accentGold,
+                    ),
+                  if (jan2028Slip.educationAllowance > 0)
+                    _MiniBadge(
+                      label:
+                          '${lang.tr('Edu', 'শিক্ষা')}: ${BnFormatters.taka(jan2028Slip.educationAllowance, isBn: isBn)}',
+                      color: Colors.purple.shade600,
+                    ),
+                  if (jan2028Slip.tiffinAllowance > 0)
+                    _MiniBadge(
+                      label:
+                          '${lang.tr('Tiffin', 'টিফিন')}: ${BnFormatters.taka(jan2028Slip.tiffinAllowance, isBn: isBn)}',
+                      color: Colors.indigo.shade600,
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniBadge extends StatelessWidget {
+  const _MiniBadge({required this.label, required this.color});
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w600,
+          color: color,
         ),
       ),
     );

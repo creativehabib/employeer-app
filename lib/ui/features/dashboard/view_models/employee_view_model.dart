@@ -162,6 +162,18 @@ class EmployeeViewModel extends ChangeNotifier {
         isBn: isBn,
       );
 
+  MonthlyPayslip payslipForDate(DateTime date, {bool isBn = false}) =>
+      ServiceCalculator.buildPayslip(
+        profile: _profile,
+        deductions: _deductions,
+        loans: _loans,
+        now: date,
+        isBn: isBn,
+      );
+
+  MonthlyPayslip jan2028Payslip({bool isBn = false}) =>
+      payslipForDate(DateTime(2028, 1, 1), isBn: isBn);
+
   MonthlyPayslip get currentMonthPayslip => payslip(forNextMonth: false);
   MonthlyPayslip get nextMonthPayslip => payslip(forNextMonth: true);
 

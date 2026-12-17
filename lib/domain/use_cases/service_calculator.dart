@@ -649,6 +649,51 @@ class ServiceCalculator {
     );
   }
 
+  /// Projects long-term General Provident Fund (GPF) corpus accumulation
+  /// with compound annual interest (default 13% per Bangladesh govt slab)
+  /// and estimated annual basic salary growth (default 5% increment).
+  static ({
+    double closingBalance,
+    double totalPrincipal,
+    double totalInterest,
+  }) projectGpfFund({
+    required double monthlyBasic,
+    required int yearsRemaining,
+    double gpfPercent = 10.0,
+    double currentBalance = 0.0,
+    double annualInterestRate = 0.13,
+    double annualBasicGrowth = 0.05,
+  }) {
+    if (yearsRemaining <= 0 || monthlyBasic <= 0 || gpfPercent <= 0) {
+      return (
+        closingBalance: currentBalance.roundToDouble(),
+        totalPrincipal: currentBalance.roundToDouble(),
+        totalInterest: 0.0,
+      );
+    }
+
+    var balance = currentBalance;
+    var principal = currentBalance;
+    var basic = monthlyBasic;
+
+    for (var y = 0; y < yearsRemaining; y++) {
+      final annualContribution = basic * (gpfPercent / 100.0) * 12.0;
+      // Monthly equal deposits earn ~half-year average interest in the deposit year
+      final interest =
+          (balance + (annualContribution * 0.5)) * annualInterestRate;
+      principal += annualContribution;
+      balance += annualContribution + interest;
+      basic *= (1.0 + annualBasicGrowth);
+    }
+
+    final totalInterest = (balance - principal).clamp(0.0, double.infinity);
+    return (
+      closingBalance: balance.roundToDouble(),
+      totalPrincipal: principal.roundToDouble(),
+      totalInterest: totalInterest.roundToDouble(),
+    );
+  }
+
   /// Calculates Bangladesh NBR income tax & monthly TDS using current AY 2026-27
   /// progressive slabs (10%/15%/20%/25%/30%) and minimum tax (৳5,000/yr).
   ///

@@ -65,10 +65,22 @@ class PayScaleAllowancesField extends StatelessWidget {
       customPercent: customHouseRentPercent,
     );
     final edu = BdPayScaleData.educationAllowance(childrenCount);
+    final medical = BdPayScaleData.medicalAllowanceFor(
+      configuredAmount: medicalAllowance,
+      payGrade: payGrade,
+      organizationType: organizationType,
+      asOf: now,
+    );
+    final mobile = BdPayScaleData.mobileAllowanceFor(
+      payGrade: payGrade,
+      organizationType: organizationType,
+      asOf: now,
+    );
     final tiffin = organizationType == OrganizationType.private
         ? 0.0
         : BdPayScaleData.tiffinAllowance(payGrade);
-    final gross = phased.effectiveBasic + hra.amount + medicalAllowance + edu + tiffin;
+    final gross =
+        phased.effectiveBasic + hra.amount + medical + mobile + edu + tiffin;
     final primary = Theme.of(context).colorScheme.primary;
 
     return Column(

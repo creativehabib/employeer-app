@@ -50,9 +50,22 @@ void main() {
       await tester.pumpAndSettle();
 
       // Navigate across tabs
+      await tester.scrollUntilVisible(
+        find.text('Jan 2028 Full Pay Scale Preview'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Jan 2028 Full Pay Scale Preview'), findsOneWidget);
       await tester.tap(find.byIcon(Icons.receipt_long_outlined));
       await tester.pumpAndSettle();
       expect(find.text('Payslip & Loans'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Download iBAS++ Fixation Sheet (PDF)'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('9th Pay Scale Roadmap (2026–2028 iBAS++)'), findsOneWidget);
+      expect(find.text('Download iBAS++ Fixation Sheet (PDF)'), findsOneWidget);
 
       await tester.tap(find.byIcon(Icons.event_available_outlined));
       await tester.pumpAndSettle();

@@ -187,14 +187,26 @@ class _ToolsScreenState extends State<ToolsScreen> {
     final lang = widget.languageController;
     final bn = lang.isBn;
     final p = widget.viewModel.profile;
-    final basicCtrl =
-        TextEditingController(text: p.basicSalary.toStringAsFixed(0));
-    final yearsCtrl = TextEditingController(
-      text: ServiceCalculator.diffBetween(p.joiningDate, DateTime.now())
-          .years
-          .clamp(5, 25)
-          .toString(),
+    final ret = ServiceCalculator.calculateRetirement(p);
+    final projectedFinalBasic = ServiceCalculator.effectiveBasicSalary(
+      p,
+      now: ret.finalRetirementDate,
     );
+    final projectedYears = ServiceCalculator.diffBetween(
+      p.joiningDate,
+      ret.finalRetirementDate,
+    ).years;
+    final yearsRemaining = (ret.finalRetirementDate.year - DateTime.now().year)
+        .clamp(0, 40);
+
+    final basicCtrl = TextEditingController(
+      text: projectedFinalBasic.toStringAsFixed(0),
+    );
+    final yearsCtrl = TextEditingController(
+      text: projectedYears.clamp(5, 25).toString(),
+    );
+    final gpfBalanceCtrl = TextEditingController(text: '0');
+    final gpfRateCtrl = TextEditingController(text: '10');
 
     showModalBottomSheet<void>(
       context: context,
@@ -202,11 +214,19 @@ class _ToolsScreenState extends State<ToolsScreen> {
       showDragHandle: true,
       builder: (context) => StatefulBuilder(
         builder: (context, setModalState) {
-          final basic = double.tryParse(basicCtrl.text) ?? p.basicSalary;
+          final basic = double.tryParse(basicCtrl.text) ?? projectedFinalBasic;
           final years = int.tryParse(yearsCtrl.text) ?? 25;
+          final existingGpf = double.tryParse(gpfBalanceCtrl.text) ?? 0;
+          final gpfPct = double.tryParse(gpfRateCtrl.text) ?? 10;
           final res = ServiceCalculator.estimatePension(
             finalBasic: basic,
             serviceYears: years,
+          );
+          final gpfRes = ServiceCalculator.projectGpfFund(
+            monthlyBasic: p.basicSalary,
+            yearsRemaining: yearsRemaining,
+            gpfPercent: gpfPct,
+            currentBalance: existingGpf,
           );
           final primary = Theme.of(context).colorScheme.primary;
           return Padding(
@@ -216,85 +236,138 @@ class _ToolsScreenState extends State<ToolsScreen> {
               20,
               MediaQuery.of(context).viewInsets.bottom + 24,
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  lang.tr(
-                    'Pension & Gratuity Estimator',
-                    'পেনশন ও আনুতোষিক (Gratuity) ক্যালকুলেটর',
-                  ),
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: basicCtrl,
-                  keyboardType: TextInputType.number,
-                  onChanged: (_) => setModalState(() {}),
-                  decoration: InputDecoration(
-                    labelText: lang.tr('Final Basic Salary (৳)', 'শেষ মূল বেতন (৳)'),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: yearsCtrl,
-                  keyboardType: TextInputType.number,
-                  onChanged: (_) => setModalState(() {}),
-                  decoration: InputDecoration(
-                    labelText: lang.tr(
-                      'Service Years (5-25 yrs)',
-                      'মোট চাকরিকাল (৫-২৫ বছর)',
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    lang.tr(
+                      'Pension, Gratuity & GPF Corpus',
+                      'পেনশন, গ্র্যাচুইটি ও জিপিএফ কর্পাস',
+                    ),
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
                     ),
                   ),
-                ),
-                const SizedBox(height: 14),
-                Card(
-                  color: primary.withValues(alpha: 0.08),
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              lang.tr('Gratuity Lump Sum:', 'এককালীন আনুতোষিক:'),
-                            ),
-                            Text(
-                              BnFormatters.taka(res.gratuityLumpSum, isBn: bn),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 16,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              lang.tr('Monthly Pension:', 'সম্ভাব্য মাসিক পেনশন:'),
-                            ),
-                            Text(
-                              BnFormatters.taka(res.monthlyPension, isBn: bn),
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 16,
-                                color: primary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: basicCtrl,
+                    keyboardType: TextInputType.number,
+                    onChanged: (_) => setModalState(() {}),
+                    decoration: InputDecoration(
+                      labelText: lang.tr(
+                        'Projected Final Basic Salary (৳)',
+                        'অবসরকালীন সম্ভাব্য মূল বেতন (৳)',
+                      ),
                     ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: yearsCtrl,
+                    keyboardType: TextInputType.number,
+                    onChanged: (_) => setModalState(() {}),
+                    decoration: InputDecoration(
+                      labelText: lang.tr(
+                        'Service Years (5-25 yrs)',
+                        'মোট চাকরিকাল (৫-২৫ বছর)',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: gpfBalanceCtrl,
+                          keyboardType: TextInputType.number,
+                          onChanged: (_) => setModalState(() {}),
+                          decoration: InputDecoration(
+                            labelText: lang.tr(
+                              'Current GPF Balance (৳)',
+                              'বর্তমান জিপিএফ স্থিতি (৳)',
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: gpfRateCtrl,
+                          keyboardType: TextInputType.number,
+                          onChanged: (_) => setModalState(() {}),
+                          decoration: InputDecoration(
+                            labelText: lang.tr('GPF %', 'জিপিএফ %'),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Card(
+                    color: primary.withValues(alpha: 0.08),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                lang.tr('Gratuity Lump Sum:', 'এককালীন আনুতোষিক:'),
+                              ),
+                              Text(
+                                BnFormatters.taka(res.gratuityLumpSum, isBn: bn),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                lang.tr('Monthly Pension:', 'সম্ভাব্য মাসিক পেনশন:'),
+                              ),
+                              Text(
+                                BnFormatters.taka(res.monthlyPension, isBn: bn),
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                  color: primary,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const Divider(height: 16),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${lang.tr('Projected GPF Corpus', 'অবসরে সম্ভাব্য জিপিএফ তহবিল')} (${BnFormatters.number(yearsRemaining, isBn: bn)} ${lang.tr('yrs @13%', 'বছর @১৩%')})',
+                                ),
+                              ),
+                              Text(
+                                BnFormatters.taka(gpfRes.closingBalance, isBn: bn),
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 15.5,
+                                  color: primary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           );
         },

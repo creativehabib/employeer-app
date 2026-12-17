@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:printing/printing.dart';
+import 'package:employeer_app/data/services/bd_payscale_data.dart';
 import 'package:employeer_app/data/services/payslip_pdf_service.dart';
 import 'package:employeer_app/domain/models/deduction_item.dart';
+import 'package:employeer_app/domain/models/employee_profile.dart';
 import 'package:employeer_app/domain/models/loan_item.dart';
 import 'package:employeer_app/domain/models/monthly_payslip.dart';
+import 'package:employeer_app/domain/use_cases/service_calculator.dart';
 import 'package:employeer_app/ui/core/app_strings.dart';
 import 'package:employeer_app/ui/core/app_theme.dart';
 import 'package:employeer_app/ui/core/bn_formatters.dart';
@@ -54,6 +57,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
       ..writeln('${lang.tr('House Rent', 'বাড়িভাড়া ভাতা')} (${BnFormatters.number(slip.houseRentPercent, isBn: bn)}%): ${BnFormatters.taka(slip.houseRentAllowance, isBn: bn)}')
       ..writeln('${lang.tr('Medical', 'চিকিৎসা ভাতা')}: ${BnFormatters.taka(slip.medicalAllowance, isBn: bn)}')
       ..writeln('${lang.tr('Education Allowance', 'শিক্ষা সহায়ক ভাতা')}: ${BnFormatters.taka(slip.educationAllowance, isBn: bn)}')
+      ..writeln('${lang.tr('Mobile Allowance', 'মোবাইল ভাতা')}: ${BnFormatters.taka(slip.mobileAllowance, isBn: bn)}')
       ..writeln('${lang.tr('Special Benefit', 'বিশেষ সুবিধা')}: ${BnFormatters.taka(slip.specialBenefitAllowance, isBn: bn)}')
       ..writeln('${lang.tr('Other', 'অন্যান্য ভাতা')}: ${BnFormatters.taka(slip.otherAllowance + slip.tiffinAllowance, isBn: bn)}')
       ..writeln('${lang.tr('Gross Salary', 'মোট বেতন')}: ${BnFormatters.taka(slip.grossSalary, isBn: bn)}')
@@ -95,6 +99,32 @@ class _PayslipScreenState extends State<PayslipScreen> {
         lang.tr(
           'Failed to generate PDF: $e',
           'পিডিএফ তৈরি করা যায়নি: $e',
+        ),
+      );
+    }
+  }
+
+  Future<void> _downloadIbasFixationPdf() async {
+    final lang = widget.languageController;
+    try {
+      final jan2028Slip = widget.viewModel.jan2028Payslip(isBn: lang.isBn);
+      final bytes = await PayslipPdfService.buildIbasFixationPdf(
+        profile: widget.viewModel.profile,
+        jan2028Slip: jan2028Slip,
+      );
+      const fileName = 'ibas_payscale_2026_2028_fixation.pdf';
+      await Printing.sharePdf(bytes: bytes, filename: fileName);
+      _toast(
+        lang.tr(
+          'iBAS++ Fixation Sheet ready ($fileName)',
+          'iBAS++ ফিক্সেশন শিট ডাউনলোড/শেয়ারের জন্য প্রস্তুত ($fileName)',
+        ),
+      );
+    } catch (e) {
+      _toast(
+        lang.tr(
+          'Failed to generate iBAS++ PDF: $e',
+          'iBAS++ পিডিএফ তৈরি করা যায়নি: $e',
         ),
       );
     }
@@ -511,6 +541,18 @@ class _PayslipScreenState extends State<PayslipScreen> {
                 ),
               ),
             ),
+            if (vm.profile.organizationType != OrganizationType.private &&
+                vm.profile.payGrade > 0) ...[
+              const SizedBox(height: 16),
+              _IbasRoadmapCard(
+                profile: vm.profile,
+                jan2028Slip: vm.jan2028Payslip(isBn: bn),
+                lang: lang,
+                isBn: bn,
+                primary: primary,
+                onDownloadPdf: _downloadIbasFixationPdf,
+              ),
+            ],
             const SizedBox(height: 18),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -705,6 +747,202 @@ class _PayslipScreenState extends State<PayslipScreen> {
             style: TextStyle(
               fontWeight: isBold ? FontWeight.bold : FontWeight.w600,
               color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _IbasRoadmapCard extends StatelessWidget {
+  const _IbasRoadmapCard({
+    required this.profile,
+    required this.jan2028Slip,
+    required this.lang,
+    required this.isBn,
+    required this.primary,
+    required this.onDownloadPdf,
+  });
+
+  final EmployeeProfile profile;
+  final MonthlyPayslip jan2028Slip;
+  final LanguageController lang;
+  final bool isBn;
+  final Color primary;
+  final VoidCallback onDownloadPdf;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasPre = profile.pre2026Basic != null && profile.pre2026Basic! > 0;
+    final ibas = hasPre
+        ? BdPayScaleData.calculateIbasFixation(
+            payGrade: profile.payGrade,
+            basicOn30Jun2026: profile.pre2026Basic!,
+          )
+        : null;
+    final jul2026 = ibas?.phase1Jul2026Payable ??
+        ServiceCalculator.effectiveBasicSalary(
+          profile,
+          now: DateTime(2026, 7, 1),
+        );
+    final jan2027 = ibas?.phase2Jan2027Payable ??
+        ServiceCalculator.effectiveBasicSalary(
+          profile,
+          now: DateTime(2027, 1, 1),
+        );
+    final jul2027Inc = ibas?.jul2027WithIncrement ??
+        ServiceCalculator.effectiveBasicSalary(
+          profile,
+          now: DateTime(2027, 7, 1),
+        );
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.timeline_rounded, color: primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    lang.tr(
+                      '9th Pay Scale Roadmap (2026–2028 iBAS++)',
+                      '৯ম পে-স্কেল রোডম্যাপ (২০২৬–২০২৮ iBAS++)',
+                    ),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 15,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            _milestoneRow(
+              lang.tr('01 Jul 2026 (Phase 1)', '০১ জুলাই ২০২৬ (ধাপ ১)'),
+              BnFormatters.taka(jul2026, isBn: isBn),
+            ),
+            _milestoneRow(
+              lang.tr('01 Jan 2027 (Phase 2)', '০১ জানু ২০২৭ (ধাপ ২)'),
+              BnFormatters.taka(jan2027, isBn: isBn),
+            ),
+            if (ibas != null)
+              _milestoneRow(
+                lang.tr('01 Jul 2027 Base (100%)', '০১ জুলাই ২০২৭ মূল (১০০%)'),
+                BnFormatters.taka(ibas.phase3Jul2027Base, isBn: isBn),
+              ),
+            _milestoneRow(
+              lang.tr('01 Jul 2027 + Annual Inc', '০১ জুলাই ২০২৭ + ইনক্রিমেন্ট'),
+              BnFormatters.taka(jul2027Inc, isBn: isBn),
+              isHighlighted: true,
+            ),
+            const Divider(height: 18),
+            Text(
+              lang.tr(
+                'Jan 2028 Full Salary (${profile.postingArea.label(false)})',
+                'জানুয়ারি ২০২৮ পূর্ণাঙ্গ বেতন (${profile.postingArea.label(true)})',
+              ),
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                color: primary,
+                fontSize: 13.5,
+              ),
+            ),
+            const SizedBox(height: 6),
+            _milestoneRow(
+              lang.tr('Basic Pay', 'মূল বেতন'),
+              BnFormatters.taka(jan2028Slip.basicSalary, isBn: isBn),
+            ),
+            _milestoneRow(
+              '${lang.tr('House Rent', 'বাড়িভাড়া')} (${BnFormatters.number(jan2028Slip.houseRentPercent, isBn: isBn)}%)',
+              BnFormatters.taka(jan2028Slip.houseRentAllowance, isBn: isBn),
+            ),
+            _milestoneRow(
+              lang.tr('Medical Allowance', 'চিকিৎসা ভাতা'),
+              BnFormatters.taka(jan2028Slip.medicalAllowance, isBn: isBn),
+            ),
+            if (jan2028Slip.mobileAllowance > 0)
+              _milestoneRow(
+                lang.tr('Mobile Allowance', 'মোবাইল ভাতা'),
+                BnFormatters.taka(jan2028Slip.mobileAllowance, isBn: isBn),
+              ),
+            if (jan2028Slip.educationAllowance > 0)
+              _milestoneRow(
+                lang.tr('Education Allowance', 'শিক্ষা সহায়ক ভাতা'),
+                BnFormatters.taka(jan2028Slip.educationAllowance, isBn: isBn),
+              ),
+            if (jan2028Slip.tiffinAllowance > 0)
+              _milestoneRow(
+                lang.tr('Tiffin Allowance', 'টিফিন ভাতা'),
+                BnFormatters.taka(jan2028Slip.tiffinAllowance, isBn: isBn),
+              ),
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  lang.tr('Total Gross (Jan 2028)', 'সর্বমোট বেতন (জানু ২০২৮)'),
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                Text(
+                  BnFormatters.taka(jan2028Slip.grossSalary, isBn: isBn),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16,
+                    color: primary,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: onDownloadPdf,
+                icon: const Icon(Icons.picture_as_pdf_outlined),
+                label: Text(
+                  lang.tr(
+                    'Download iBAS++ Fixation Sheet (PDF)',
+                    'iBAS++ ফিক্সেশন শিট (PDF) ডাউনলোড',
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _milestoneRow(
+    String label,
+    String value, {
+    bool isHighlighted = false,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: isHighlighted ? FontWeight.w700 : FontWeight.normal,
+              ),
+            ),
+          ),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: isHighlighted ? primary : null,
             ),
           ),
         ],
