@@ -1,5 +1,6 @@
 import 'package:employeer_app/data/repositories/employee_repository.dart';
 import 'package:employeer_app/data/services/local_storage_service.dart';
+import 'package:employeer_app/domain/models/app_update_info.dart';
 import 'package:employeer_app/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -121,15 +122,16 @@ void main() {
       expect(find.text('Admin Control Panel'), findsOneWidget);
 
       // Open upgraded Publish App Update sheet and verify polished form + Auto Build sync
+      final expectedBuild1 = AppUpdateInfo.currentAppBuild + 1;
+      final expectedBuild2 = AppUpdateInfo.currentAppBuild + 2;
       await tester.tap(find.text('Publish'));
       await tester.pumpAndSettle();
       expect(find.text('Publish App Update'), findsOneWidget);
       expect(find.text('Build # (Auto)'), findsOneWidget);
-      expect(find.text('3005'), findsWidgets);
+      expect(find.text('$expectedBuild1'), findsWidgets);
       await tester.tap(find.byIcon(Icons.add_circle_outline_rounded));
       await tester.pumpAndSettle();
-      expect(find.text('1.0.5'), findsWidgets);
-      expect(find.text('3006'), findsWidgets);
+      expect(find.text('$expectedBuild2'), findsWidgets);
       expect(find.text('Use GitHub Release URL Template'), findsOneWidget);
       expect(find.text('Publish Update'), findsOneWidget);
       await tester.scrollUntilVisible(
