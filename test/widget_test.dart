@@ -88,6 +88,13 @@ void main() {
       await tester.tap(adminTabIcon);
       await tester.pumpAndSettle();
       expect(find.text('Admin Control Panel'), findsOneWidget);
+
+      // Open upgraded Publish App Update sheet and verify polished form controls
+      await tester.tap(find.text('Publish'));
+      await tester.pumpAndSettle();
+      expect(find.text('Publish App Update'), findsOneWidget);
+      expect(find.text('Use GitHub Release URL Template'), findsOneWidget);
+      expect(find.text('Publish Update'), findsOneWidget);
     },
   );
 }

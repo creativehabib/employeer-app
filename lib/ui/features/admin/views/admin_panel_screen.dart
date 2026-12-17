@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:employeer_app/domain/models/app_update_info.dart';
 import 'package:employeer_app/domain/models/employee_profile.dart';
 import 'package:employeer_app/domain/use_cases/service_calculator.dart';
@@ -26,14 +27,29 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   String _searchQuery = '';
   OrganizationType? _orgFilter;
 
+  String _bumpPatchVersion(String version) {
+    final parts = version.split('.').map((e) => int.tryParse(e)).toList();
+    if (parts.length == 3 && parts.every((e) => e != null)) {
+      return '${parts[0]}.${parts[1]}.${parts[2]! + 1}';
+    }
+    return version;
+  }
+
   Future<void> _showPublishUpdateDialog() async {
     final lang = widget.languageController;
+    final bn = lang.isBn;
     final current = widget.viewModel.appUpdateInfo;
+    final formKey = GlobalKey<FormState>();
+
+    final baseVersion = current?.latestVersion ?? AppUpdateInfo.currentAppVersion;
     final verCtrl = TextEditingController(
-      text: current?.latestVersion ?? AppUpdateInfo.currentAppVersion,
+      text: current == null ? _bumpPatchVersion(baseVersion) : baseVersion,
     );
+    final baseBuild = current?.latestBuild ?? AppUpdateInfo.currentAppBuild;
     final nextSuggestedBuild =
-        ((current?.latestBuild ?? AppUpdateInfo.currentAppBuild) + 1)
+        (baseBuild < AppUpdateInfo.currentAppBuild
+                ? AppUpdateInfo.currentAppBuild + 1
+                : baseBuild + 1)
             .clamp(2, 999999);
     final buildCtrl = TextEditingController(text: '$nextSuggestedBuild');
     final titleCtrl = TextEditingController(
@@ -52,114 +68,382 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     );
     var isForce = current?.isForceUpdate ?? false;
 
-    final published = await showDialog<AppUpdateInfo>(
+    final published = await showModalBottomSheet<AppUpdateInfo>(
       context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setModalState) => AlertDialog(
-          title: Text(
-            lang.tr('Publish App Update Notification', 'অ্যাপ আপডেট নোটিফিকেশন প্রকাশ'),
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
+      isScrollControlled: true,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setModalState) {
+          final cs = Theme.of(context).colorScheme;
+          final primary = cs.primary;
+          final candidateVer = verCtrl.text.trim();
+          final candidateBuild = int.tryParse(buildCtrl.text.trim()) ?? 0;
+          final candidatePreview = AppUpdateInfo(
+            latestVersion: candidateVer,
+            latestBuild: candidateBuild,
+            titleBn: titleCtrl.text.trim(),
+            releaseNotesBn: notesCtrl.text.trim(),
+            updateUrl: urlCtrl.text.trim(),
+            isForceUpdate: isForce,
+          );
+          final isNewer = candidatePreview.isUpdateAvailable;
+          final statusColor = isNewer ? primary : AppTheme.accentGold;
+
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              4,
+              20,
+              MediaQuery.of(context).viewInsets.bottom + 20,
+            ),
+            child: SingleChildScrollView(
+              child: Form(
+                key: formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(
-                      child: TextField(
-                        controller: verCtrl,
-                        decoration: InputDecoration(
-                          labelText: lang.tr('Version (e.g. 1.1.0)', 'ভার্সন'),
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(11),
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                primary.withValues(alpha: 0.20),
+                                primary.withValues(alpha: 0.08),
+                              ],
+                            ),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Icon(
+                            Icons.rocket_launch_rounded,
+                            color: primary,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                lang.tr(
+                                  'Publish App Update',
+                                  'অ্যাপ আপডেট প্রকাশ করুন',
+                                ),
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleLarge
+                                    ?.copyWith(fontWeight: FontWeight.w800),
+                              ),
+                              Text(
+                                lang.tr(
+                                  'Installed: v${AppUpdateInfo.currentAppVersion} (Build ${AppUpdateInfo.currentAppBuild})',
+                                  'বর্তমান অ্যাপ: v${AppUpdateInfo.currentAppVersion} (বিল্ড ${BnFormatters.number(AppUpdateInfo.currentAppBuild, isBn: bn)})',
+                                ),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: cs.onSurface.withValues(alpha: 0.65),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 9,
+                      ),
+                      decoration: BoxDecoration(
+                        color: statusColor.withValues(alpha: 0.10),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: statusColor.withValues(alpha: 0.30),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            isNewer
+                                ? Icons.verified_rounded
+                                : Icons.info_outline_rounded,
+                            size: 18,
+                            color: statusColor,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              isNewer
+                                  ? lang.tr(
+                                      'Users on v${AppUpdateInfo.currentAppVersion} will receive this update prompt.',
+                                      'v${AppUpdateInfo.currentAppVersion} ব্যবহারকারীরা এই নতুন আপডেট নোটিফিকেশন পাবেন।',
+                                    )
+                                  : lang.tr(
+                                      'Version/Build must be higher than current build (${AppUpdateInfo.currentAppBuild}) to notify users.',
+                                      'ইউজারদের কাছে আপডেট পৌঁছাতে বর্তমান বিল্ড (${BnFormatters.number(AppUpdateInfo.currentAppBuild, isBn: bn)}) থেকে বড় সংখ্যা দিন।',
+                                    ),
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: statusColor,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: TextFormField(
+                            controller: verCtrl,
+                            onChanged: (_) => setModalState(() {}),
+                            validator: (v) {
+                              if (v == null || v.trim().isEmpty) {
+                                return lang.tr('Required', 'আবশ্যক');
+                              }
+                              return null;
+                            },
+                            decoration: InputDecoration(
+                              labelText: lang.tr('Version', 'ভার্সন'),
+                              hintText: '1.0.2',
+                              prefixIcon: const Icon(Icons.new_releases_outlined),
+                              suffixIcon: IconButton(
+                                tooltip: lang.tr('Bump version', 'ভার্সন +০.০.১'),
+                                icon: const Icon(Icons.add_circle_outline_rounded),
+                                onPressed: () => setModalState(() {
+                                  verCtrl.text =
+                                      _bumpPatchVersion(verCtrl.text.trim());
+                                }),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextFormField(
+                            controller: buildCtrl,
+                            keyboardType: TextInputType.number,
+                            onChanged: (_) => setModalState(() {}),
+                            validator: (v) {
+                              final parsed = int.tryParse((v ?? '').trim());
+                              if (parsed == null || parsed <= 0) {
+                                return lang.tr('Invalid', 'সঠিক নয়');
+                              }
+                              return null;
+                            },
+                            decoration: InputDecoration(
+                              labelText: lang.tr('Build #', 'বিল্ড নম্বর'),
+                              hintText: '$nextSuggestedBuild',
+                              prefixIcon:
+                                  const Icon(Icons.confirmation_number_outlined),
+                              suffixIcon: IconButton(
+                                tooltip: lang.tr('Increment build', 'বিল্ড +১'),
+                                icon: const Icon(Icons.add_circle_outline_rounded),
+                                onPressed: () => setModalState(() {
+                                  final curr =
+                                      int.tryParse(buildCtrl.text.trim()) ??
+                                          AppUpdateInfo.currentAppBuild;
+                                  buildCtrl.text = '${curr + 1}';
+                                }),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: titleCtrl,
+                      onChanged: (_) => setModalState(() {}),
+                      validator: (v) {
+                        if (v == null || v.trim().isEmpty) {
+                          return lang.tr(
+                            'Please enter a notification title',
+                            'নোটিফিকেশন শিরোনাম লিখুন',
+                          );
+                        }
+                        return null;
+                      },
+                      decoration: InputDecoration(
+                        labelText: lang.tr('Notification Title', 'নোটিফিকেশন শিরোনাম'),
+                        prefixIcon: const Icon(Icons.notifications_active_outlined),
+                        suffixIcon: titleCtrl.text.isEmpty
+                            ? null
+                            : IconButton(
+                                icon: const Icon(Icons.close_rounded, size: 18),
+                                onPressed: () => setModalState(titleCtrl.clear),
+                              ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: notesCtrl,
+                      maxLines: 3,
+                      minLines: 2,
+                      decoration: InputDecoration(
+                        labelText: lang.tr('Release Notes / Changelog', 'আপডেট বিবরণ / পরিবর্তনের তালিকা'),
+                        alignLabelWithHint: true,
+                        prefixIcon: const Padding(
+                          padding: EdgeInsets.only(bottom: 24),
+                          child: Icon(Icons.notes_rounded),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextField(
-                        controller: buildCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: InputDecoration(
-                          labelText: lang.tr('Build #', 'বিল্ড নম্বর'),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: urlCtrl,
+                      keyboardType: TextInputType.url,
+                      onChanged: (_) => setModalState(() {}),
+                      validator: (v) {
+                        final trimmed = (v ?? '').trim();
+                        if (trimmed.isNotEmpty &&
+                            !trimmed.startsWith('http://') &&
+                            !trimmed.startsWith('https://')) {
+                          return lang.tr(
+                            'URL must start with https:// or http://',
+                            'লিংক অবশ্যই https:// বা http:// দিয়ে শুরু হতে হবে',
+                          );
+                        }
+                        return null;
+                      },
+                      decoration: InputDecoration(
+                        labelText: lang.tr('Direct APK Download URL', 'ডিরেক্ট APK ডাউনলোড লিংক'),
+                        hintText:
+                            'https://github.com/.../releases/download/v.../app-release.apk',
+                        prefixIcon: const Icon(Icons.link_rounded),
+                        suffixIcon: IconButton(
+                          tooltip: lang.tr('Paste URL', 'লিংক পেস্ট করুন'),
+                          icon: const Icon(Icons.content_paste_rounded),
+                          onPressed: () async {
+                            final clip = await Clipboard.getData('text/plain');
+                            final text = clip?.text?.trim();
+                            if (text != null && text.isNotEmpty) {
+                              setModalState(() => urlCtrl.text = text);
+                            }
+                          },
                         ),
                       ),
+                    ),
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: ActionChip(
+                        avatar: const Icon(Icons.auto_fix_high_rounded, size: 16),
+                        label: Text(
+                          lang.tr(
+                            'Use GitHub Release URL Template',
+                            'GitHub Release লিংক টেমপ্লেট বসান',
+                          ),
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        onPressed: () {
+                          final v = verCtrl.text.trim().isEmpty
+                              ? AppUpdateInfo.currentAppVersion
+                              : verCtrl.text.trim();
+                          setModalState(() {
+                            urlCtrl.text =
+                                'https://github.com/creativehabib/employeer-app/releases/download/v$v/app-arm64-v8a-release.apk';
+                          });
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Material(
+                      color: (isForce
+                              ? AppTheme.dangerRed
+                              : cs.surfaceContainerHighest)
+                          .withValues(alpha: isForce ? 0.08 : 0.45),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        side: BorderSide(
+                          color: (isForce
+                                  ? AppTheme.dangerRed
+                                  : cs.outlineVariant)
+                              .withValues(alpha: isForce ? 0.35 : 0.6),
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: SwitchListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 2,
+                        ),
+                        secondary: Icon(
+                          isForce
+                              ? Icons.lock_clock_rounded
+                              : Icons.notifications_none_rounded,
+                          color: isForce ? AppTheme.dangerRed : cs.onSurfaceVariant,
+                        ),
+                        value: isForce,
+                        title: Text(
+                          lang.tr('Mandatory Update', 'বাধ্যতামূলক আপডেট'),
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text(
+                          lang.tr(
+                            'Users must update before using the app',
+                            'চালু থাকলে আপডেট ছাড়া অ্যাপ ব্যবহার করা যাবে না',
+                          ),
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        onChanged: (v) => setModalState(() => isForce = v),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => Navigator.pop(context),
+                            child: Text(lang.tr('Cancel', 'বাতিল')),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          flex: 2,
+                          child: FilledButton.icon(
+                            icon: const Icon(Icons.publish_rounded),
+                            label: Text(
+                              lang.tr('Publish Update', 'আপডেট প্রকাশ করুন'),
+                            ),
+                            onPressed: () {
+                              if (!(formKey.currentState?.validate() ?? false)) {
+                                return;
+                              }
+                              final version = verCtrl.text.trim();
+                              final build =
+                                  int.tryParse(buildCtrl.text.trim()) ??
+                                      nextSuggestedBuild;
+                              Navigator.pop(
+                                context,
+                                AppUpdateInfo(
+                                  latestVersion: version,
+                                  latestBuild: build,
+                                  titleBn: titleCtrl.text.trim(),
+                                  releaseNotesBn: notesCtrl.text.trim(),
+                                  updateUrl: urlCtrl.text.trim(),
+                                  isForceUpdate: isForce,
+                                  updatedAt: DateTime.now(),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: titleCtrl,
-                  decoration: InputDecoration(
-                    labelText: lang.tr('Notification Title', 'নোটিফিকেশন শিরোনাম'),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: notesCtrl,
-                  maxLines: 2,
-                  decoration: InputDecoration(
-                    labelText: lang.tr('Release Notes', 'আপডেট বিবরণ'),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: urlCtrl,
-                  decoration: InputDecoration(
-                    labelText: lang.tr(
-                      'Direct APK URL (Firebase Storage / Hosting)',
-                      'ডিরেক্ট APK ডাউনলোড লিংক (Firebase Storage / Hosting)',
-                    ),
-                    hintText: 'https://firebasestorage.googleapis.com/.../app-release.apk',
-                    helperText: lang.tr(
-                      'Upload release APK to Firebase Storage/Hosting & paste link here.',
-                      'Play Store ছাড়া আপডেট দিতে Firebase Storage-এ APK তুলে লিংক দিন।',
-                    ),
-                    helperMaxLines: 2,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: isForce,
-                  title: Text(lang.tr('Mandatory Update', 'বাধ্যতামূলক আপডেট')),
-                  subtitle: Text(
-                    lang.tr(
-                      'Users must update before dismissing',
-                      'অন থাকলে ইউজার আপডেট না করে ব্যবহার করতে পারবে না',
-                    ),
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                  onChanged: (v) => setModalState(() => isForce = v),
-                ),
-              ],
+              ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(lang.tr('Cancel', 'বাতিল')),
-            ),
-            FilledButton(
-              onPressed: () {
-                final version = verCtrl.text.trim();
-                final build = int.tryParse(buildCtrl.text.trim()) ?? 2;
-                if (version.isEmpty) return;
-                Navigator.pop(
-                  context,
-                  AppUpdateInfo(
-                    latestVersion: version,
-                    latestBuild: build,
-                    titleBn: titleCtrl.text.trim(),
-                    releaseNotesBn: notesCtrl.text.trim(),
-                    updateUrl: urlCtrl.text.trim(),
-                    isForceUpdate: isForce,
-                    updatedAt: DateTime.now(),
-                  ),
-                );
-              },
-              child: Text(lang.tr('Publish', 'প্রকাশ করুন')),
-            ),
-          ],
-        ),
+          );
+        },
       ),
     );
 
