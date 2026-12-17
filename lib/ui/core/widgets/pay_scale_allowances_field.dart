@@ -42,6 +42,7 @@ class PayScaleAllowancesField extends StatelessWidget {
       organizationType: organizationType,
       asOf: now,
       anchorDate: isPre2026Base ? DateTime(2025, 6, 30) : now,
+      pre2026Basic: pre2026Basic,
     );
     final double allowanceBase;
     if (organizationType != OrganizationType.private &&

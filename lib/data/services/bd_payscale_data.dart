@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import '../../domain/models/employee_profile.dart';
 import '../../domain/models/pay_scale_grade.dart';
 
@@ -316,18 +317,62 @@ class BdPayScaleData {
     7: (start: 58000, max: 126800),
     8: (start: 46000, max: 110800),
     9: (start: 44000, max: 105900),
-    10: (start: 32000, max: 79500),
-    11: (start: 25000, max: 63400),
-    12: (start: 24300, max: 56800),
-    13: (start: 23000, max: 52900),
-    14: (start: 22500, max: 48900),
-    15: (start: 21800, max: 44700),
-    16: (start: 21100, max: 40800),
-    17: (start: 20700, max: 37200),
-    18: (start: 20400, max: 34000),
-    19: (start: 20200, max: 31500),
-    20: (start: 20000, max: 29000),
+    10: (start: 32000, max: 77300),
+    11: (start: 25000, max: 60500),
+    12: (start: 24300, max: 58700),
+    13: (start: 24000, max: 58000),
+    14: (start: 23500, max: 56800),
+    15: (start: 22800, max: 55200),
+    16: (start: 21900, max: 52900),
+    17: (start: 21400, max: 51900),
+    18: (start: 21000, max: 50800),
+    19: (start: 20500, max: 49600),
+    20: (start: 20000, max: 48400),
   };
+
+  /// Generates all 9th Pay Scale (2026) progression stages for [payGrade]
+  /// (rounded up in 100-Taka steps matching official Grade tables, e.g. Grade 10:
+  /// 32,000 - 33,600 - 35,300 - 37,100 - 38,900 - 40,900 ...).
+  static List<double> stages2026(int payGrade) {
+    final target = payScale2026[payGrade];
+    final oldGrade = gradeByNumber(payGrade);
+    if (target == null) return oldGrade.stages;
+    if (payGrade == 1 || oldGrade.incrementRate <= 0 || oldGrade.totalStages <= 1) {
+      return [target.start];
+    }
+    final list = <double>[];
+    for (var i = 0; i < oldGrade.totalStages; i++) {
+      final raw = target.start * math.pow(1 + oldGrade.incrementRate, i);
+      final rounded = (raw / 100.0).ceil() * 100.0;
+      list.add(rounded > target.max ? target.max : rounded);
+    }
+    return list;
+  }
+
+  /// Returns the 9th Pay Scale (2026) basic at a 1-based [stage1Based] step.
+  static double target2026StageBasic({
+    required int payGrade,
+    required int stage1Based,
+  }) {
+    final stageList = stages2026(payGrade);
+    final idx = (stage1Based - 1).clamp(0, stageList.length - 1);
+    return stageList[idx];
+  }
+
+  /// Finds the closest 1-based stage index in the 9th Pay Scale (2026) for [basic].
+  static int stageIndex2026For(int payGrade, double basic) {
+    final stageList = stages2026(payGrade);
+    var bestIndex = 0;
+    var bestDiff = (stageList.first - basic).abs();
+    for (var i = 1; i < stageList.length; i++) {
+      final diff = (stageList[i] - basic).abs();
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        bestIndex = i;
+      }
+    }
+    return bestIndex + 1;
+  }
 
   /// Computes the target 9th Pay Scale (2026) basic corresponding to a 2015 basic.
   static double target2026Basic({
@@ -392,6 +437,7 @@ class BdPayScaleData {
     required OrganizationType organizationType,
     required DateTime asOf,
     DateTime? anchorDate,
+    double? pre2026Basic,
   }) {
     if (organizationType == OrganizationType.private || payGrade <= 0) {
       return (
@@ -403,15 +449,57 @@ class BdPayScaleData {
       );
     }
 
+    final d = DateTime(asOf.year, asOf.month, asOf.day);
+    final anchor = anchorDate != null
+        ? DateTime(anchorDate.year, anchorDate.month, anchorDate.day)
+        : DateTime(2026, 6, 30);
+
     final targetPhase = phased2026Multiplier(
       payGrade: payGrade,
       organizationType: organizationType,
       asOf: asOf,
     );
+
+    // When the employee registered during/after Phase 1 (Jul 1, 2026+) and
+    // provided their pre-2026 (2015 scale) basic, match their exact 9th Pay Scale
+    // stage from `pre2026Basic` and interpolate Phase 2 (1 Jan 2027) as the exact
+    // midpoint between Phase 1 and Phase 3 (true for both 40->70->100 & 50->75->100).
+    if (pre2026Basic != null &&
+        pre2026Basic > 0 &&
+        !anchor.isBefore(DateTime(2026, 7, 1))) {
+      final oldGrade = gradeByNumber(payGrade);
+      final stage1Based = oldGrade.stageIndexFor(pre2026Basic);
+      final fullTarget = target2026StageBasic(
+        payGrade: payGrade,
+        stage1Based: stage1Based,
+      );
+      double effective = base2015Basic;
+      if (!anchor.isBefore(DateTime(2027, 7, 1))) {
+        effective = base2015Basic;
+      } else if (!anchor.isBefore(DateTime(2027, 1, 1))) {
+        effective = d.isBefore(DateTime(2027, 7, 1)) ? base2015Basic : fullTarget;
+      } else {
+        if (d.isBefore(DateTime(2027, 1, 1))) {
+          effective = base2015Basic;
+        } else if (d.isBefore(DateTime(2027, 7, 1))) {
+          effective = ((base2015Basic + fullTarget) / 20.0).round() * 10.0;
+        } else {
+          effective = fullTarget;
+        }
+      }
+      return (
+        effectiveBasic: effective,
+        fullTargetBasic: fullTarget,
+        phaseFactor: targetPhase.multiplier,
+        phaseNumber: targetPhase.phaseNumber,
+        allowancesAtPreviousScale: d.isBefore(DateTime(2028, 1, 1)),
+      );
+    }
+
     final anchorPhase = phased2026Multiplier(
       payGrade: payGrade,
       organizationType: organizationType,
-      asOf: anchorDate ?? DateTime(2026, 6, 30),
+      asOf: anchor,
     );
     final fullPhase = phased2026Multiplier(
       payGrade: payGrade,
@@ -431,7 +519,6 @@ class BdPayScaleData {
         : 1.0;
     final fullTarget = ((base2015Basic * fullRatio) / 10).round() * 10.0;
 
-    final d = DateTime(asOf.year, asOf.month, asOf.day);
     return (
       effectiveBasic: effective,
       fullTargetBasic: fullTarget,

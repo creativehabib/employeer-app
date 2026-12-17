@@ -133,7 +133,8 @@ void main() {
       expect(jan2027Projection.isNextMonthProjection, isTrue);
 
       // Test user registering today (Dec 17, 2026) with current office basic 30,080
-      // and previous 2015 basic 19,460 (55% = 10,703 HRA until Dec 31, 2027):
+      // and previous 2015 basic 19,460 (Stage 5 -> 9th Scale Stage 5 = 38,900,
+      // Jan 2027 Phase 2 = 34,490, Jul 2027 + annual inc Stage 6 = 40,900):
       final currentUser = sampleProfile.copyWith(
         payGrade: 10,
         basicSalary: 30080,
@@ -149,6 +150,22 @@ void main() {
       );
       expect(currentSlip.basicSalary, 30080);
       expect(currentSlip.houseRentAllowance, 10703);
+
+      // Next Month (Jan 2027, +25% Phase 2) must be exact 34,490 (midpoint 30,080..38,900)
+      final jan2027Grade10Inc = ServiceCalculator.calculateNextIncrement(
+        currentUser,
+        now: DateTime(2026, 12, 17),
+      );
+      expect(jan2027Grade10Inc.nextBasic, 34490);
+      expect(jan2027Grade10Inc.phase3Base2027, 38900);
+      expect(jan2027Grade10Inc.july2027WithIncrement, 40900);
+
+      // Jul 1, 2027 (+25% Phase 3 + July annual increment) must be 40,900
+      final jul2027Grade10 = ServiceCalculator.effectiveBasicSalary(
+        currentUser,
+        now: DateTime(2027, 7, 1),
+      );
+      expect(jul2027Grade10, 40900);
 
       // From Jan 1, 2028, HRA switches to 9th Pay Scale Grade 10 Dhaka rate (50%) on new basic
       final slip2028 = ServiceCalculator.buildPayslip(

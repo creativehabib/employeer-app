@@ -182,8 +182,14 @@ class DashboardScreen extends StatelessWidget {
                         'পরবর্তী পে-স্কেল ধাপ',
                       ),
                       value: BnFormatters.taka(inc.nextBasic, isBn: bn),
-                      subtitle:
-                          '${inc.gradeTitle(bn)} • ${BnFormatters.date(inc.nextIncrementDate, isBn: bn)}',
+                      badgeText: inc.incrementAmount > 0
+                          ? '+${BnFormatters.taka(inc.incrementAmount, isBn: bn)}'
+                          : null,
+                      subtitle: inc.phase3Base2027 != null &&
+                              inc.july2027WithIncrement != null
+                          ? '${inc.gradeTitle(bn)} • ${BnFormatters.date(inc.nextIncrementDate, isBn: bn)}\n'
+                              '${lang.tr('Jul 2027', '১ জুলাই ২৭')}: ${BnFormatters.taka(inc.phase3Base2027!, isBn: bn)} → ${BnFormatters.taka(inc.july2027WithIncrement!, isBn: bn)}'
+                          : '${inc.gradeTitle(bn)} • ${BnFormatters.date(inc.nextIncrementDate, isBn: bn)}',
                       icon: Icons.trending_up_rounded,
                       accentColor: Colors.teal.shade600,
                       onTap: () => onNavigateTab(1),
@@ -197,7 +203,7 @@ class DashboardScreen extends StatelessWidget {
                       crossAxisCount: 2,
                       mainAxisSpacing: 10,
                       crossAxisSpacing: 10,
-                      childAspectRatio: 2.0,
+                      childAspectRatio: 1.85,
                       children: cards,
                     );
                   }

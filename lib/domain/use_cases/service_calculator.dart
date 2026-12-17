@@ -61,6 +61,8 @@ class IncrementProjection {
     required this.nextIncrementDate,
     required this.gradeTitleBn,
     required this.gradeTitleEn,
+    this.phase3Base2027,
+    this.july2027WithIncrement,
   });
 
   final double currentBasic;
@@ -70,6 +72,8 @@ class IncrementProjection {
   final DateTime nextIncrementDate;
   final String gradeTitleBn;
   final String gradeTitleEn;
+  final double? phase3Base2027;
+  final double? july2027WithIncrement;
 
   String gradeTitle(bool isBn) => isBn ? gradeTitleBn : gradeTitleEn;
 }
@@ -220,24 +224,84 @@ class ServiceCalculator {
     }
 
     var base2015 = profile.basicSalary;
-    for (var i = 0; i < incrementsCount; i++) {
-      final next = grade.nextBasicAfter(base2015);
-      if (next <= base2015) break;
-      base2015 = next;
-    }
-
     if (profile.organizationType == OrganizationType.private ||
         profile.payGrade <= 0) {
+      for (var i = 0; i < incrementsCount; i++) {
+        final next = grade.nextBasicAfter(base2015);
+        if (next <= base2015) break;
+        base2015 = next;
+      }
       return base2015;
     }
 
-    return BdPayScaleData.phased2026Breakdown(
-      base2015Basic: base2015,
+    // Registered before Jul 1, 2026: step 2015 scale by July increments,
+    // then apply 9th Pay Scale phased rollout factors.
+    if (anchor.isBefore(DateTime(2026, 7, 1))) {
+      for (var i = 0; i < incrementsCount; i++) {
+        final next = grade.nextBasicAfter(base2015);
+        if (next <= base2015) break;
+        base2015 = next;
+      }
+      return BdPayScaleData.phased2026Breakdown(
+        base2015Basic: base2015,
+        payGrade: profile.payGrade,
+        organizationType: profile.organizationType,
+        asOf: today,
+        anchorDate: anchor,
+        pre2026Basic: profile.pre2026Basic,
+      ).effectiveBasic;
+    }
+
+    // Registered on/after Jul 1, 2026 with current transitional office basic
+    // and optional pre-2026 baseline basic:
+    if (today.isBefore(DateTime(2027, 7, 1))) {
+      return BdPayScaleData.phased2026Breakdown(
+        base2015Basic: profile.basicSalary,
+        payGrade: profile.payGrade,
+        organizationType: profile.organizationType,
+        asOf: today,
+        anchorDate: anchor,
+        pre2026Basic: profile.pre2026Basic,
+      ).effectiveBasic;
+    }
+
+    // On/after Jul 1, 2027: 100% 9th Pay Scale + July 1 annual increments
+    if (!anchor.isBefore(DateTime(2027, 7, 1))) {
+      final anchorStage2026 =
+          BdPayScaleData.stageIndex2026For(profile.payGrade, profile.basicSalary);
+      return BdPayScaleData.target2026StageBasic(
+        payGrade: profile.payGrade,
+        stage1Based: anchorStage2026 + incrementsCount,
+      );
+    }
+
+    final int baseStage;
+    if (profile.pre2026Basic != null && profile.pre2026Basic! > 0) {
+      baseStage = grade.stageIndexFor(profile.pre2026Basic!);
+    } else {
+      final anchorMult = BdPayScaleData.phased2026Multiplier(
+        payGrade: profile.payGrade,
+        organizationType: profile.organizationType,
+        asOf: anchor,
+      ).multiplier;
+      final inferred2015 = anchorMult > 0
+          ? ((profile.basicSalary / anchorMult) / 10).round() * 10.0
+          : profile.basicSalary;
+      baseStage = grade.stageIndexFor(inferred2015);
+    }
+
+    // Count July 1 increments from Jul 1, 2027 onward:
+    var jul2027PlusCount = 0;
+    for (var y = 2027; y <= today.year; y++) {
+      final jul1 = DateTime(y, 7, 1);
+      if (jul1.isAfter(anchor) && !jul1.isAfter(today)) {
+        jul2027PlusCount++;
+      }
+    }
+    return BdPayScaleData.target2026StageBasic(
       payGrade: profile.payGrade,
-      organizationType: profile.organizationType,
-      asOf: today,
-      anchorDate: anchor,
-    ).effectiveBasic;
+      stage1Based: baseStage + jul2027PlusCount,
+    );
   }
 
   /// Calculates the next Bangladesh Pay Scale step / phased rollout milestone
@@ -301,14 +365,40 @@ class ServiceCalculator {
         ? nextBasic
         : grade.nextBasicAfter(currentBasic);
 
+    double? phase3Base2027;
+    double? july2027WithIncrement;
+    if (today.isBefore(jul1_2027)) {
+      final preBasic = profile.pre2026Basic;
+      if (preBasic != null && preBasic > 0) {
+        final st = grade.stageIndexFor(preBasic);
+        phase3Base2027 = BdPayScaleData.target2026StageBasic(
+          payGrade: profile.payGrade,
+          stage1Based: st,
+        );
+      } else {
+        phase3Base2027 = BdPayScaleData.phased2026Breakdown(
+          base2015Basic: profile.basicSalary,
+          payGrade: profile.payGrade,
+          organizationType: profile.organizationType,
+          asOf: jul1_2027,
+          anchorDate: _dateOnly(profile.createdAt ?? profile.joiningDate),
+        ).fullTargetBasic;
+      }
+      july2027WithIncrement = effectiveBasicSalary(profile, now: jul1_2027);
+    }
+
     return IncrementProjection(
       currentBasic: currentBasic,
       nextBasic: finalNext,
       incrementAmount: (finalNext - currentBasic).clamp(0, double.infinity),
-      currentStage: grade.stageIndexFor(profile.basicSalary),
+      currentStage: (profile.pre2026Basic != null && profile.pre2026Basic! > 0)
+          ? grade.stageIndexFor(profile.pre2026Basic!)
+          : grade.stageIndexFor(profile.basicSalary),
       nextIncrementDate: nextIncDate,
       gradeTitleBn: grade.title(true),
       gradeTitleEn: grade.title(false),
+      phase3Base2027: phase3Base2027,
+      july2027WithIncrement: july2027WithIncrement,
     );
   }
 
