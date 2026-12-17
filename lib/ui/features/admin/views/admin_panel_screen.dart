@@ -135,12 +135,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                         Container(
                           padding: const EdgeInsets.all(11),
                           decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [
-                                primary.withValues(alpha: 0.20),
-                                primary.withValues(alpha: 0.08),
-                              ],
-                            ),
+                            color: primary.withValues(alpha: 0.11),
                             borderRadius: BorderRadius.circular(14),
                           ),
                           child: Icon(
@@ -456,16 +451,22 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                         Expanded(
                           child: OutlinedButton(
                             onPressed: () => Navigator.pop(context),
-                            child: Text(lang.tr('Cancel', 'বাতিল')),
+                            child: Text(
+                              lang.tr('Cancel', 'বাতিল'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
                           flex: 2,
                           child: FilledButton.icon(
-                            icon: const Icon(Icons.publish_rounded),
+                            icon: const Icon(Icons.publish_rounded, size: 18),
                             label: Text(
-                              lang.tr('Publish Update', 'আপডেট প্রকাশ করুন'),
+                              lang.tr('Publish Update', 'আপডেট প্রকাশ'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                             onPressed: () {
                               if (!(formKey.currentState?.validate() ?? false)) {

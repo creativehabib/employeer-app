@@ -135,129 +135,116 @@ class _LoginScreenState extends State<LoginScreen> {
         final lang = widget.languageController;
         final bn = lang.isBn;
 
+        final cs = Theme.of(context).colorScheme;
+        final isLight = Theme.of(context).brightness == Brightness.light;
+
         return Scaffold(
-          body: Container(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  AppTheme.primaryDeep,
-                  AppTheme.primaryEmerald,
-                  AppTheme.surfaceBg,
-                ],
-                stops: [0.0, 0.36, 0.36],
-              ),
-            ),
-            child: SafeArea(
-              child: Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(20),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 480),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(13),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.16),
-                                borderRadius: BorderRadius.circular(18),
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.22),
-                                ),
-                              ),
-                              child: const Icon(
-                                Icons.workspace_premium_rounded,
-                                color: Colors.amberAccent,
-                                size: 30,
-                              ),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    lang.tr(
-                                      'Service Companion',
-                                      'চাকরিজীবী সাথী',
-                                    ),
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 24,
-                                      fontWeight: FontWeight.w800,
-                                      letterSpacing: -0.3,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    lang.tr(
-                                      'Payroll, Leaves, Recreation & Retirement Suite',
-                                      'বেতন, ছুটি, শ্রান্তি বিনোদন ও অবসর সহকারী',
-                                    ),
-                                    style: TextStyle(
-                                      color: Colors.white.withValues(alpha: 0.88),
-                                      fontSize: 12.5,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            LanguageToggleButton(
-                              controller: lang,
-                              onLightBackground: false,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 14),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 6,
-                            ),
+          body: SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(20),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 480),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(20),
+                              color: cs.primary.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(16),
                             ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
+                            child: Icon(
+                              Icons.workspace_premium_rounded,
+                              color: cs.primary,
+                              size: 28,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Icon(
-                                  vm.isFirebaseReady
-                                      ? Icons.cloud_done_rounded
-                                      : Icons.offline_bolt_rounded,
-                                  size: 16,
-                                  color: Colors.amberAccent,
+                                Text(
+                                  lang.tr(
+                                    'Service Companion',
+                                    'চাকরিজীবী সাথী',
+                                  ),
+                                  style: TextStyle(
+                                    color: cs.onSurface,
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.3,
+                                  ),
                                 ),
-                                const SizedBox(width: 6),
-                                Flexible(
-                                  child: Text(
-                                    vm.isFirebaseReady
-                                        ? lang.tr(
-                                            'Firebase Cloud Connected',
-                                            'Firebase ক্লাউড সংযুক্ত',
-                                          )
-                                        : lang.tr(
-                                            'Local Preview Mode',
-                                            'লোকাল প্রিভিউ মোড',
-                                          ),
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  lang.tr(
+                                    'Payroll, Leaves, Recreation & Retirement Suite',
+                                    'বেতন, ছুটি, শ্রান্তি বিনোদন ও অবসর সহকারী',
+                                  ),
+                                  style: TextStyle(
+                                    color: cs.onSurface.withValues(alpha: 0.65),
+                                    fontSize: 12.5,
                                   ),
                                 ),
                               ],
                             ),
                           ),
+                          LanguageToggleButton(
+                            controller: lang,
+                            onLightBackground: isLight,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: cs.primary.withValues(alpha: 0.08),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                vm.isFirebaseReady
+                                    ? Icons.cloud_done_rounded
+                                    : Icons.offline_bolt_rounded,
+                                size: 15,
+                                color: cs.primary,
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  vm.isFirebaseReady
+                                      ? lang.tr(
+                                          'Firebase Cloud Connected',
+                                          'Firebase ক্লাউড সংযুক্ত',
+                                        )
+                                      : lang.tr(
+                                          'Local Preview Mode',
+                                          'লোকাল প্রিভিউ মোড',
+                                        ),
+                                  style: TextStyle(
+                                    color: cs.primary,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
+                      ),
                         const SizedBox(height: 18),
                         Container(
                           decoration: BoxDecoration(
@@ -724,8 +711,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
             ),
-          ),
-        );
+          );
       },
     );
   }

@@ -116,30 +116,22 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isForce = info.isForceUpdate;
-    final headerColors = isForce
-        ? const [Color(0xFF991B1B), Color(0xFFD97706)]
-        : const [Color(0xFF063B32), Color(0xFF0F766E)];
-    final accentColor = isForce ? AppTheme.dangerRed : AppTheme.primaryEmerald;
+    final headerColor = isForce ? const Color(0xFF991B1B) : cs.primary;
+    final accentColor = isForce ? AppTheme.dangerRed : cs.primary;
 
     return PopScope(
       canPop: !widget.enforceLock && !_busy,
       child: Dialog(
         insetPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         clipBehavior: Clip.antiAlias,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Container(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: headerColors,
-                ),
-              ),
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+              color: headerColor,
               child: Row(
                 children: [
                   Container(
@@ -431,8 +423,10 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
                                   onPressed: () => Navigator.pop(context),
                                   child: Text(
                                     widget.isAdminPreview && info.isForceUpdate
-                                        ? lang.tr('Close Preview', 'প্রিভিউ বন্ধ')
+                                        ? lang.tr('Close Preview', 'বন্ধ করুন')
                                         : lang.tr('Later', 'পরে'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
                               ),
@@ -451,11 +445,13 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
                                           color: Colors.white,
                                         ),
                                       )
-                                    : const Icon(Icons.download_rounded),
+                                    : const Icon(Icons.download_rounded, size: 18),
                                 label: Text(
                                   _busy
                                       ? lang.tr('Downloading...', 'ডাউনলোড হচ্ছে...')
                                       : lang.tr('Update Now', 'এখনই আপডেট করুন'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
                             ),

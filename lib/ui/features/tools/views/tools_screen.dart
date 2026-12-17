@@ -427,12 +427,20 @@ class _ToolsScreenState extends State<ToolsScreen> {
                     segments: [
                       ButtonSegment(
                         value: true,
-                        label: Text(lang.tr('Age Calculator', 'বয়স হিসাব')),
+                        label: Text(
+                          lang.tr('Age Calculator', 'বয়স হিসাব'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                         icon: const Icon(Icons.cake_outlined, size: 17),
                       ),
                       ButtonSegment(
                         value: false,
-                        label: Text(lang.tr('Date / Service', 'চাকরিকাল / ব্যবধান')),
+                        label: Text(
+                          lang.tr('Date / Service', 'চাকরিকাল'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                         icon: const Icon(Icons.work_outline_rounded, size: 17),
                       ),
                     ],
@@ -1153,8 +1161,12 @@ ${p.organizationName}''';
                     children: [
                       Expanded(
                         child: OutlinedButton.icon(
-                          icon: const Icon(Icons.copy_rounded),
-                          label: Text(lang.tr('Copy', 'কপি করুন')),
+                          icon: const Icon(Icons.copy_rounded, size: 17),
+                          label: Text(
+                            lang.tr('Copy', 'কপি'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                           onPressed: report.rows.isEmpty
                               ? null
                               : () {
@@ -1182,8 +1194,12 @@ ${p.organizationName}''';
                       Expanded(
                         flex: 2,
                         child: FilledButton.icon(
-                          icon: const Icon(Icons.picture_as_pdf_rounded),
-                          label: Text(lang.tr('Arrear Report (PDF)', 'বকেয়া রিপোর্ট (PDF)')),
+                          icon: const Icon(Icons.picture_as_pdf_rounded, size: 18),
+                          label: Text(
+                            lang.tr('Arrear Report (PDF)', 'বকেয়া রিপোর্ট (PDF)'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                           onPressed: report.rows.isEmpty
                               ? null
                               : () async {
@@ -1452,12 +1468,7 @@ class _ToolCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      color.withValues(alpha: 0.18),
-                      color.withValues(alpha: 0.08),
-                    ],
-                  ),
+                  color: color.withValues(alpha: 0.11),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(icon, color: color),
@@ -1465,14 +1476,18 @@ class _ToolCard extends StatelessWidget {
               const SizedBox(height: 10),
               Text(
                 title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style:
-                    const TextStyle(fontWeight: FontWeight.bold, fontSize: 14.5),
+                    const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
               ),
               const SizedBox(height: 2),
               Text(
                 subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: 11.5,
                   color: Theme.of(context)
                       .colorScheme
                       .onSurface

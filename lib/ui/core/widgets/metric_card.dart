@@ -60,12 +60,7 @@ class MetricCard extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [
-                            accentColor.withValues(alpha: 0.18),
-                            accentColor.withValues(alpha: 0.08),
-                          ],
-                        ),
+                        color: accentColor.withValues(alpha: 0.11),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Icon(icon, color: accentColor, size: 21),

@@ -311,10 +311,8 @@ class _AppUpdateBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF9C6600), Color(0xFFD99B26)],
-        ),
-        borderRadius: BorderRadius.circular(18),
+        color: const Color(0xFF9A650B),
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Material(
         color: Colors.transparent,
@@ -531,38 +529,17 @@ class _SalaryHeroCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [preset.deep, preset.primary],
-        ),
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: preset.primary.withValues(alpha: 0.28),
-            blurRadius: 20,
-            offset: const Offset(0, 10),
-          ),
-        ],
+        color: preset.deep,
+        borderRadius: BorderRadius.circular(20),
       ),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
           onTap: onTapPayslip,
-          borderRadius: BorderRadius.circular(24),
-          child: Stack(
-            children: [
-              Positioned(
-                right: -24,
-                top: -24,
-                child: CircleAvatar(
-                  radius: 64,
-                  backgroundColor: Colors.white.withValues(alpha: 0.06),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
+          borderRadius: BorderRadius.circular(20),
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
@@ -652,11 +629,9 @@ class _SalaryHeroCard extends StatelessWidget {
                   ],
                 ),
               ),
-            ],
-          ),
+            ),
         ),
-      ),
-    );
+      );
   }
 
   Widget _heroStat(String label, String value) {

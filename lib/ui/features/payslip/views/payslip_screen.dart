@@ -355,12 +355,20 @@ class _PayslipScreenState extends State<PayslipScreen> {
               segments: [
                 ButtonSegment(
                   value: false,
-                  label: Text(lang.tr('Current Month', 'চলতি মাসের পে-স্লিপ')),
+                  label: Text(
+                    lang.tr('Current Month', 'চলতি মাস'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   icon: const Icon(Icons.receipt_long_rounded),
                 ),
                 ButtonSegment(
                   value: true,
-                  label: Text(lang.tr('Next Month Forecast', 'পরবর্তী মাসের প্রজেকশন')),
+                  label: Text(
+                    lang.tr('Next Month', 'আগামী মাস'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   icon: const Icon(Icons.upcoming_rounded),
                 ),
               ],

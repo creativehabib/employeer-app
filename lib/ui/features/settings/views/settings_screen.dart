@@ -161,9 +161,7 @@ class SettingsScreen extends StatelessWidget {
                                     height: 22,
                                     decoration: BoxDecoration(
                                       shape: BoxShape.circle,
-                                      gradient: LinearGradient(
-                                        colors: [preset.deep, preset.primary],
-                                      ),
+                                      color: preset.primary,
                                     ),
                                     child: selected
                                         ? const Icon(
