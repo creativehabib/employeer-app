@@ -413,6 +413,12 @@ class _PayslipScreenState extends State<PayslipScreen> {
                         slip.tiffinAllowance,
                         isBn: bn,
                       ),
+                    if (slip.mobileAllowance > 0)
+                      _line(
+                        lang.tr('Mobile Allowance', 'মোবাইল ভাতা'),
+                        slip.mobileAllowance,
+                        isBn: bn,
+                      ),
                     if (slip.specialBenefitAllowance > 0)
                       _line(
                         lang.tr('Special Benefit (2025-26)', 'বিশেষ সুবিধা ভাতা'),

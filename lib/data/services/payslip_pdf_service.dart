@@ -106,6 +106,8 @@ class PayslipPdfService {
               _tableRow('Education Allowance', _bdt(payslip.educationAllowance)),
             if (payslip.tiffinAllowance > 0)
               _tableRow('Tiffin Allowance', _bdt(payslip.tiffinAllowance)),
+            if (payslip.mobileAllowance > 0)
+              _tableRow('Mobile Allowance', _bdt(payslip.mobileAllowance)),
             if (payslip.specialBenefitAllowance > 0)
               _tableRow('Special Benefit Allowance', _bdt(payslip.specialBenefitAllowance)),
             if (payslip.otherAllowance > 0)

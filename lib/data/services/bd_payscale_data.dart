@@ -306,6 +306,37 @@ class BdPayScaleData {
     return computed < 1500.0 ? 1500.0 : computed;
   }
 
+  /// 2026–2028 Medical Allowance (Section 13 of 9th Pay Scale increases it to Tk 3,000/month
+  /// from Jan 1, 2028).
+  static double medicalAllowanceFor({
+    required double configuredAmount,
+    required int payGrade,
+    required OrganizationType organizationType,
+    required DateTime asOf,
+  }) {
+    if (organizationType == OrganizationType.private || payGrade <= 0) {
+      return configuredAmount;
+    }
+    final d = DateTime(asOf.year, asOf.month, asOf.day);
+    if (!d.isBefore(DateTime(2028, 1, 1))) {
+      return configuredAmount < 3000.0 ? 3000.0 : configuredAmount;
+    }
+    return configuredAmount;
+  }
+
+  /// Mobile allowance introduced in 2028 full scale (Tk 150/month for govt/autonomous staff).
+  static double mobileAllowanceFor({
+    required int payGrade,
+    required OrganizationType organizationType,
+    required DateTime asOf,
+  }) {
+    if (organizationType == OrganizationType.private || payGrade <= 0) {
+      return 0.0;
+    }
+    final d = DateTime(asOf.year, asOf.month, asOf.day);
+    return d.isBefore(DateTime(2028, 1, 1)) ? 0.0 : 150.0;
+  }
+
   /// 9th National Pay Scale (2026) starting and top basic by grade (1-20).
   static const Map<int, ({double start, double max})> payScale2026 = {
     1: (start: 156000, max: 156000),
@@ -388,6 +419,83 @@ class BdPayScaleData {
     return scaled.clamp(target.start, target.max);
   }
 
+  /// Official 2026 National Pay Scale iBAS++ step-by-step fixation breakdown
+  /// (items 1–16 of "চলমান বেতন নির্ধারণ ও ভাতাদি-২০২৬ (iBAS++ Format)") for
+  /// any grade (1–20) given the employee's 2015-scale basic on 30-06-2026.
+  static ({
+    double basicOn30Jun2026,
+    double oldGradeStart,
+    double difference,
+    double newGradeStart,
+    double combined,
+    double newScaleMatchingStep,
+    double newScaleAfterJul2026Inc,
+    double jul2026IncrementAmount,
+    double totalHikeGap,
+    double phase1Add,
+    double phase1Jul2026Payable,
+    double phase2Add,
+    double phase2Jan2027Payable,
+    double phase3Add,
+    double phase3Jul2027Base,
+    double jul2027WithIncrement,
+    int phase3Stage1Based,
+  }) calculateIbasFixation({
+    required int payGrade,
+    required double basicOn30Jun2026,
+  }) {
+    final oldGrade = gradeByNumber(payGrade);
+    final oldStart = oldGrade.startBasic;
+    final newStart = payScale2026[payGrade]?.start ?? oldStart;
+    final diff = (basicOn30Jun2026 - oldStart).clamp(0.0, double.infinity);
+    final combined = newStart + diff;
+
+    final stageList = stages2026(payGrade);
+    var step6Idx = stageList.indexWhere((s) => s >= combined);
+    if (step6Idx < 0) step6Idx = stageList.length - 1;
+    final step6 = stageList[step6Idx];
+
+    final step7Idx = (step6Idx + 1) < stageList.length ? step6Idx + 1 : step6Idx;
+    final step7 = stageList[step7Idx];
+    final jul2026Inc = (step7 - step6).clamp(0.0, double.infinity);
+
+    final hikeGap = (step6 - basicOn30Jun2026).clamp(0.0, double.infinity);
+    final isLowerTier = payGrade >= 10;
+    final p1 = isLowerTier ? 0.50 : 0.40;
+    final p2 = isLowerTier ? 0.75 : 0.70;
+
+    final phase1Add = (hikeGap * p1).roundToDouble();
+    final phase1Jul2026 = basicOn30Jun2026 + phase1Add + jul2026Inc;
+    final phase2Add = (hikeGap * (p2 - p1)).roundToDouble();
+    final phase2Jan2027 = phase1Jul2026 + phase2Add;
+    final phase3Add = (hikeGap - phase1Add - phase2Add).clamp(0.0, double.infinity);
+    final phase3Jul2027Base = phase2Jan2027 + phase3Add;
+
+    final jul2027IncIdx =
+        (step7Idx + 1) < stageList.length ? step7Idx + 1 : step7Idx;
+    final jul2027WithInc = stageList[jul2027IncIdx];
+
+    return (
+      basicOn30Jun2026: basicOn30Jun2026,
+      oldGradeStart: oldStart,
+      difference: diff,
+      newGradeStart: newStart,
+      combined: combined,
+      newScaleMatchingStep: step6,
+      newScaleAfterJul2026Inc: step7,
+      jul2026IncrementAmount: jul2026Inc,
+      totalHikeGap: hikeGap,
+      phase1Add: phase1Add,
+      phase1Jul2026Payable: phase1Jul2026,
+      phase2Add: phase2Add,
+      phase2Jan2027Payable: phase2Jan2027,
+      phase3Add: phase3Add,
+      phase3Jul2027Base: phase3Jul2027Base,
+      jul2027WithIncrement: jul2027WithInc,
+      phase3Stage1Based: step7Idx + 1,
+    );
+  }
+
   /// Returns the 9th Pay Scale (2026) phase multiplier relative to 2015 scale
   /// for a given [payGrade] and date [asOf].
   static ({double multiplier, int phaseNumber}) phased2026Multiplier({
@@ -460,36 +568,26 @@ class BdPayScaleData {
       asOf: asOf,
     );
 
-    // When the employee registered during/after Phase 1 (Jul 1, 2026+) and
-    // provided their pre-2026 (2015 scale) basic, match their exact 9th Pay Scale
-    // stage from `pre2026Basic` and interpolate Phase 2 (1 Jan 2027) as the exact
-    // midpoint between Phase 1 and Phase 3 (true for both 40->70->100 & 50->75->100).
+    // When pre-2026 (2015 scale, as of 30-06-2026) basic is provided, compute
+    // the official 2026 iBAS++ phased fixation across all 20 grades.
     if (pre2026Basic != null &&
         pre2026Basic > 0 &&
-        !anchor.isBefore(DateTime(2026, 7, 1))) {
-      final oldGrade = gradeByNumber(payGrade);
-      final stage1Based = oldGrade.stageIndexFor(pre2026Basic);
-      final fullTarget = target2026StageBasic(
+        !d.isBefore(DateTime(2026, 7, 1))) {
+      final ibas = calculateIbasFixation(
         payGrade: payGrade,
-        stage1Based: stage1Based,
+        basicOn30Jun2026: pre2026Basic,
       );
-      double effective = base2015Basic;
-      if (!anchor.isBefore(DateTime(2027, 7, 1))) {
-        effective = base2015Basic;
-      } else if (!anchor.isBefore(DateTime(2027, 1, 1))) {
-        effective = d.isBefore(DateTime(2027, 7, 1)) ? base2015Basic : fullTarget;
+      final double effective;
+      if (d.isBefore(DateTime(2027, 1, 1))) {
+        effective = ibas.phase1Jul2026Payable;
+      } else if (d.isBefore(DateTime(2027, 7, 1))) {
+        effective = ibas.phase2Jan2027Payable;
       } else {
-        if (d.isBefore(DateTime(2027, 1, 1))) {
-          effective = base2015Basic;
-        } else if (d.isBefore(DateTime(2027, 7, 1))) {
-          effective = ((base2015Basic + fullTarget) / 20.0).round() * 10.0;
-        } else {
-          effective = fullTarget;
-        }
+        effective = ibas.phase3Jul2027Base;
       }
       return (
         effectiveBasic: effective,
-        fullTargetBasic: fullTarget,
+        fullTargetBasic: ibas.phase3Jul2027Base,
         phaseFactor: targetPhase.multiplier,
         phaseNumber: targetPhase.phaseNumber,
         allowancesAtPreviousScale: d.isBefore(DateTime(2028, 1, 1)),

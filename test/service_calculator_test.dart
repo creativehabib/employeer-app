@@ -167,15 +167,36 @@ void main() {
       );
       expect(jul2027Grade10, 40900);
 
-      // From Jan 1, 2028, HRA switches to 9th Pay Scale Grade 10 Dhaka rate (50%) on new basic
+      // Official iBAS++ Grade 10 breakdown check (pre-2026: 19,460 -> 30,080 -> 34,490 -> 38,900 -> 40,900)
+      final ibas = BdPayScaleData.calculateIbasFixation(
+        payGrade: 10,
+        basicOn30Jun2026: 19460,
+      );
+      expect(ibas.difference, 3460);
+      expect(ibas.combined, 35460);
+      expect(ibas.newScaleMatchingStep, 37100);
+      expect(ibas.newScaleAfterJul2026Inc, 38900);
+      expect(ibas.totalHikeGap, 17640);
+      expect(ibas.phase1Jul2026Payable, 30080);
+      expect(ibas.phase2Jan2027Payable, 34490);
+      expect(ibas.phase3Jul2027Base, 38900);
+      expect(ibas.jul2027WithIncrement, 40900);
+
+      // From Jan 1, 2028, HRA (50% = 20,450), Medical (3,000), Mobile (150), Education (500) -> Gross 65,000
       final slip2028 = ServiceCalculator.buildPayslip(
-        profile: currentUser,
+        profile: currentUser.copyWith(childrenCount: 1, otherAllowance: 0),
         deductions: const [],
         loans: const [],
         now: DateTime(2028, 1, 5),
       );
+      expect(slip2028.basicSalary, 40900);
       expect(slip2028.houseRentPercent, 50.0);
-      expect(slip2028.houseRentAllowance, greaterThan(15000));
+      expect(slip2028.houseRentAllowance, 20450);
+      expect(slip2028.medicalAllowance, 3000);
+      expect(slip2028.mobileAllowance, 150);
+      expect(slip2028.educationAllowance, 500);
+      expect(slip2028.tiffinAllowance, 0);
+      expect(slip2028.grossSalary, 65000);
 
       // Jan 2028: Full 9th Pay Scale HRA applies on full basic (Grade 9 Dhaka = 45% of 44,000 = 19,800)
       final jan2028Slip = ServiceCalculator.buildPayslip(

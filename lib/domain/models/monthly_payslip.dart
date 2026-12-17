@@ -19,6 +19,7 @@ class MonthlyPayslip {
     required this.medicalAllowance,
     required this.educationAllowance,
     required this.tiffinAllowance,
+    this.mobileAllowance = 0,
     required this.specialBenefitAllowance,
     required this.otherAllowance,
     required this.deductionLines,
@@ -33,6 +34,7 @@ class MonthlyPayslip {
   final double medicalAllowance;
   final double educationAllowance;
   final double tiffinAllowance;
+  final double mobileAllowance;
   final double specialBenefitAllowance;
   final double otherAllowance;
   final List<PayslipLineItem> deductionLines;
@@ -45,6 +47,7 @@ class MonthlyPayslip {
       medicalAllowance +
       educationAllowance +
       tiffinAllowance +
+      mobileAllowance +
       specialBenefitAllowance +
       otherAllowance;
 

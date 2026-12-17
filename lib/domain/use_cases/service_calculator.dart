@@ -234,26 +234,29 @@ class ServiceCalculator {
       return base2015;
     }
 
-    // Registered before Jul 1, 2026: step 2015 scale by July increments,
-    // then apply 9th Pay Scale phased rollout factors.
+    // Registered before Jul 1, 2026: before Phase 1 use 2015 July steps;
+    // from Phase 1 onward apply iBAS++ (when pre2026Basic is set) or phased rollout.
     if (anchor.isBefore(DateTime(2026, 7, 1))) {
       for (var i = 0; i < incrementsCount; i++) {
         final next = grade.nextBasicAfter(base2015);
         if (next <= base2015) break;
         base2015 = next;
       }
-      return BdPayScaleData.phased2026Breakdown(
-        base2015Basic: base2015,
-        payGrade: profile.payGrade,
-        organizationType: profile.organizationType,
-        asOf: today,
-        anchorDate: anchor,
-        pre2026Basic: profile.pre2026Basic,
-      ).effectiveBasic;
+      if (profile.pre2026Basic == null ||
+          profile.pre2026Basic! <= 0 ||
+          today.isBefore(DateTime(2026, 7, 1))) {
+        return BdPayScaleData.phased2026Breakdown(
+          base2015Basic: base2015,
+          payGrade: profile.payGrade,
+          organizationType: profile.organizationType,
+          asOf: today,
+          anchorDate: anchor,
+          pre2026Basic: profile.pre2026Basic,
+        ).effectiveBasic;
+      }
     }
 
-    // Registered on/after Jul 1, 2026 with current transitional office basic
-    // and optional pre-2026 baseline basic:
+    // Registered on/after Jul 1, 2026 (or pre-2026 user with pre2026Basic set):
     if (today.isBefore(DateTime(2027, 7, 1))) {
       return BdPayScaleData.phased2026Breakdown(
         base2015Basic: profile.basicSalary,
@@ -275,21 +278,6 @@ class ServiceCalculator {
       );
     }
 
-    final int baseStage;
-    if (profile.pre2026Basic != null && profile.pre2026Basic! > 0) {
-      baseStage = grade.stageIndexFor(profile.pre2026Basic!);
-    } else {
-      final anchorMult = BdPayScaleData.phased2026Multiplier(
-        payGrade: profile.payGrade,
-        organizationType: profile.organizationType,
-        asOf: anchor,
-      ).multiplier;
-      final inferred2015 = anchorMult > 0
-          ? ((profile.basicSalary / anchorMult) / 10).round() * 10.0
-          : profile.basicSalary;
-      baseStage = grade.stageIndexFor(inferred2015);
-    }
-
     // Count July 1 increments from Jul 1, 2027 onward:
     var jul2027PlusCount = 0;
     for (var y = 2027; y <= today.year; y++) {
@@ -298,6 +286,27 @@ class ServiceCalculator {
         jul2027PlusCount++;
       }
     }
+
+    if (profile.pre2026Basic != null && profile.pre2026Basic! > 0) {
+      final ibas = BdPayScaleData.calculateIbasFixation(
+        payGrade: profile.payGrade,
+        basicOn30Jun2026: profile.pre2026Basic!,
+      );
+      return BdPayScaleData.target2026StageBasic(
+        payGrade: profile.payGrade,
+        stage1Based: ibas.phase3Stage1Based + jul2027PlusCount,
+      );
+    }
+
+    final anchorMult = BdPayScaleData.phased2026Multiplier(
+      payGrade: profile.payGrade,
+      organizationType: profile.organizationType,
+      asOf: anchor,
+    ).multiplier;
+    final inferred2015 = anchorMult > 0
+        ? ((profile.basicSalary / anchorMult) / 10).round() * 10.0
+        : profile.basicSalary;
+    final baseStage = grade.stageIndexFor(inferred2015);
     return BdPayScaleData.target2026StageBasic(
       payGrade: profile.payGrade,
       stage1Based: baseStage + jul2027PlusCount,
@@ -370,11 +379,11 @@ class ServiceCalculator {
     if (today.isBefore(jul1_2027)) {
       final preBasic = profile.pre2026Basic;
       if (preBasic != null && preBasic > 0) {
-        final st = grade.stageIndexFor(preBasic);
-        phase3Base2027 = BdPayScaleData.target2026StageBasic(
+        final ibas = BdPayScaleData.calculateIbasFixation(
           payGrade: profile.payGrade,
-          stage1Based: st,
+          basicOn30Jun2026: preBasic,
         );
+        phase3Base2027 = ibas.phase3Jul2027Base;
       } else {
         phase3Base2027 = BdPayScaleData.phased2026Breakdown(
           base2015Basic: profile.basicSalary,
@@ -445,6 +454,17 @@ class ServiceCalculator {
       asOf: targetMonth,
       customPercent: profile.houseRentPercent,
     );
+    final medical = BdPayScaleData.medicalAllowanceFor(
+      configuredAmount: profile.medicalAllowance,
+      payGrade: profile.payGrade,
+      organizationType: profile.organizationType,
+      asOf: targetMonth,
+    );
+    final mobile = BdPayScaleData.mobileAllowanceFor(
+      payGrade: profile.payGrade,
+      organizationType: profile.organizationType,
+      asOf: targetMonth,
+    );
     final eduAllowance = BdPayScaleData.educationAllowance(profile.childrenCount);
     final tiffin = profile.organizationType == OrganizationType.private
         ? 0.0
@@ -483,9 +503,10 @@ class ServiceCalculator {
     if (profile.autoIncomeTax && !hasManualTaxDeduction) {
       final grossForTax = basic +
           hra.amount +
-          profile.medicalAllowance +
+          medical +
           eduAllowance +
           tiffin +
+          mobile +
           specialBenefit +
           profile.otherAllowance;
       final taxRes = calculateBangladeshIncomeTax(
@@ -534,9 +555,10 @@ class ServiceCalculator {
       basicSalary: basic,
       houseRentAllowance: hra.amount,
       houseRentPercent: hra.percent,
-      medicalAllowance: profile.medicalAllowance,
+      medicalAllowance: medical,
       educationAllowance: eduAllowance,
       tiffinAllowance: tiffin,
+      mobileAllowance: mobile,
       specialBenefitAllowance: specialBenefit,
       otherAllowance: profile.otherAllowance,
       deductionLines: deductionLines,
