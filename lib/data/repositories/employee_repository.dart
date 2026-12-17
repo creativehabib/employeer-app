@@ -295,6 +295,9 @@ class EmployeeRepository {
             : profile;
         if (remoteProfile != null) {
           await _saveLocalUser(activeProfile);
+        } else {
+          // Backfill remote Firestore profile if a verified account was never created there.
+          await _upsertFirestoreProfile(activeProfile);
         }
         final dedSnap = await empDoc.collection('deductions').get();
         final loanSnap = await empDoc.collection('loans').get();
@@ -463,7 +466,7 @@ class EmployeeRepository {
   Future<void> adminUpdateEmployee(EmployeeProfile updated) async {
     await _saveLocalUser(updated);
     if (_firebaseReady) {
-      await _upsertFirestoreProfile(updated);
+      await _upsertFirestoreProfile(updated, includeAdminFields: true);
     }
   }
 
@@ -621,30 +624,45 @@ class EmployeeRepository {
     }
   }
 
-  Future<String?> _upsertFirestoreProfile(EmployeeProfile profile) async {
+  Future<String?> _upsertFirestoreProfile(
+    EmployeeProfile profile, {
+    bool includeAdminFields = false,
+  }) async {
     final docRef = FirebaseFirestore.instance.collection('employees').doc(profile.id);
-    final fullMap = profile.toMap();
+    final sanitized = profile.fullName.trim().isEmpty
+        ? profile.copyWith(fullName: 'নতুন চাকরিজীবী')
+        : profile;
+    final fullMap = sanitized.toMap();
     final mutableMap = Map<String, dynamic>.from(fullMap)
       ..remove('id')
-      ..remove('role')
-      ..remove('isActive')
       ..remove('createdAt');
+    if (!includeAdminFields) {
+      mutableMap
+        ..remove('role')
+        ..remove('isActive');
+    }
+
+    var exists = false;
     try {
-      await docRef.update(mutableMap);
+      final serverDoc = await docRef.get(const GetOptions(source: Source.server));
+      exists = serverDoc.exists;
+    } on FirebaseException catch (e) {
+      if (e.code != 'permission-denied' && e.code != 'unauthenticated') {
+        try {
+          final cachedDoc = await docRef.get();
+          exists = cachedDoc.exists;
+        } catch (_) {}
+      }
+    } catch (_) {}
+
+    try {
+      if (!exists) {
+        await docRef.set(fullMap);
+      } else {
+        await docRef.update(mutableMap);
+      }
       return null;
     } on FirebaseException catch (e) {
-      if (e.code == 'not-found') {
-        try {
-          await docRef.set(fullMap);
-          return null;
-        } on FirebaseException catch (createErr) {
-          return createErr.code == 'permission-denied'
-              ? 'Firestore permission denied. Publish updated firestore.rules.'
-              : (createErr.message ?? createErr.code);
-        } catch (createErr) {
-          return createErr.toString();
-        }
-      }
       return e.code == 'permission-denied'
           ? 'Firestore permission denied. Publish updated firestore.rules.'
           : (e.message ?? e.code);
