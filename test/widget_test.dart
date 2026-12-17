@@ -76,14 +76,21 @@ void main() {
       expect(find.text('Tools & Reminders'), findsOneWidget);
       expect(find.text('Arrear Calc'), findsOneWidget);
       expect(find.text('Bonus Tracker'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Document Vault'),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(find.text('Govt Holidays'), findsOneWidget);
+      await tester.drag(find.byType(ListView).first, const Offset(0, -1100));
+      await tester.pumpAndSettle();
+      expect(find.text('Holidays (Govt/Org)'), findsOneWidget);
       expect(find.text('TA/DA Tour Bill'), findsOneWidget);
       expect(find.text('Document Vault'), findsOneWidget);
+
+      // Verify custom institution/university holiday calendar (Add & Sample Preset)
+      await tester.tap(find.text('Holidays (Govt/Org)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Holiday Calendar (Govt & Institution)'), findsOneWidget);
+      await tester.tap(find.text('Load Sample University Calendar'));
+      await tester.pumpAndSettle();
+      expect(find.text('National University Foundation Day'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
 
       // Log out and sign in as Demo Admin
       await tester.tap(find.byIcon(Icons.logout_rounded));

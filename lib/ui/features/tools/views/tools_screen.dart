@@ -1247,11 +1247,12 @@ ${p.organizationName}''';
                 ),
                 _ToolCard(
                   icon: Icons.calendar_month_rounded,
-                  title: lang.tr('Govt Holidays', 'সরকারি ছুটি ২০২৬-২৭'),
-                  subtitle: lang.tr('Long Weekend Finder', 'সাধারণ ও নির্বাহী ছুটি'),
+                  title: lang.tr('Holidays (Govt/Org)', 'সরকারি ও নিজ ছুটি'),
+                  subtitle: lang.tr('Custom & Govt Calendar', 'সরকারি ও প্রতিষ্ঠান ক্যালেন্ডার'),
                   color: Colors.green.shade700,
                   onTap: () => openGovtHolidaySheet(
                     context: context,
+                    viewModel: widget.viewModel,
                     lang: lang,
                   ),
                 ),

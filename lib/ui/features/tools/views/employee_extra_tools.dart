@@ -368,13 +368,160 @@ void openCareerAndTinSheet({
   );
 }
 
-/// Opens Official BD Govt Holidays Calendar with Long-Weekend highlights.
+/// Opens Holiday Calendar with BD Govt holidays PLUS user-editable Institution /
+/// Autonomous / National University custom holidays (`add` / `edit` / `delete`).
 void openGovtHolidaySheet({
   required BuildContext context,
+  required EmployeeViewModel viewModel,
   required LanguageController lang,
 }) {
   final bn = lang.isBn;
   var selectedYear = DateTime.now().year >= 2027 ? 2027 : 2026;
+  var scopeFilter = 'all'; // 'all' | 'govt' | 'org'
+
+  Future<void> showHolidayForm({
+    required BuildContext ctx,
+    required StateSetter setModalState,
+    Map<String, dynamic>? existing,
+  }) async {
+    final titleCtrl = TextEditingController(
+      text: existing?['title'] as String? ?? '',
+    );
+    final daysCtrl = TextEditingController(
+      text: '${existing?['days'] ?? 1}',
+    );
+    var pickedDate = existing?['date'] != null
+        ? (DateTime.tryParse(existing!['date'] as String) ??
+            DateTime(selectedYear, 10, 21))
+        : DateTime(selectedYear, 10, 21);
+    var category = existing?['category'] as String? ?? 'Institution';
+
+    final saved = await showDialog<Map<String, dynamic>>(
+      context: ctx,
+      builder: (dCtx) => StatefulBuilder(
+        builder: (dCtx, setD) => AlertDialog(
+          title: Text(
+            existing == null
+                ? lang.tr('Add Institution Holiday', 'প্রতিষ্ঠানের ছুটি যোগ করুন')
+                : lang.tr('Edit Institution Holiday', 'ছুটি সম্পাদনা করুন'),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: titleCtrl,
+                  decoration: InputDecoration(
+                    labelText: lang.tr(
+                      'Holiday Title (e.g. Foundation Day)',
+                      'ছুটির নাম (যেমন: বিশ্ববিদ্যালয় প্রতিষ্ঠা দিবস)',
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 2,
+                      child: DropdownButtonFormField<String>(
+                        initialValue: category,
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          labelText: lang.tr('Category', 'ধরন'),
+                        ),
+                        items: [
+                          DropdownMenuItem(
+                            value: 'Institution',
+                            child: Text(lang.tr('Institution', 'প্রতিষ্ঠান')),
+                          ),
+                          DropdownMenuItem(
+                            value: 'Academic',
+                            child: Text(lang.tr('Academic / Vacation', 'অবকাশ / একাডেমিক')),
+                          ),
+                          DropdownMenuItem(
+                            value: 'Executive',
+                            child: Text(lang.tr('Executive / Syndicate', 'নির্বাহী / সিন্ডিকেট')),
+                          ),
+                          DropdownMenuItem(
+                            value: 'Optional',
+                            child: Text(lang.tr('Optional', 'ঐচ্ছিক')),
+                          ),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) setD(() => category = v);
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: daysCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: InputDecoration(
+                          labelText: lang.tr('Days', 'দিন'),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.calendar_today_outlined),
+                  title: Text(lang.tr('Start Date', 'তারিখ')),
+                  subtitle: Text(BnFormatters.date(pickedDate, isBn: bn)),
+                  onTap: () async {
+                    final res = await showDatePicker(
+                      context: dCtx,
+                      initialDate: pickedDate,
+                      firstDate: DateTime(2025),
+                      lastDate: DateTime(2032),
+                    );
+                    if (res != null) setD(() => pickedDate = res);
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dCtx),
+              child: Text(lang.tr('Cancel', 'বাতিল')),
+            ),
+            FilledButton(
+              onPressed: () {
+                final title = titleCtrl.text.trim();
+                if (title.isEmpty) return;
+                final days = (int.tryParse(daysCtrl.text.trim()) ?? 1).clamp(1, 90);
+                Navigator.pop(dCtx, {
+                  'id': existing?['id'] ??
+                      'orgh_${DateTime.now().millisecondsSinceEpoch}',
+                  'title': title,
+                  'category': category,
+                  'days': days,
+                  'date': pickedDate.toIso8601String(),
+                });
+              },
+              child: Text(lang.tr('Save', 'সংরক্ষণ')),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (saved != null) {
+      final list = viewModel.getServiceMetaList('org_holidays');
+      final updated = existing == null
+          ? [...list, saved]
+          : list.map((e) => e['id'] == saved['id'] ? saved : e).toList();
+      await viewModel.saveServiceMetaList('org_holidays', updated);
+      setModalState(() {
+        if (pickedDate.year == 2026 || pickedDate.year == 2027) {
+          selectedYear = pickedDate.year;
+        }
+      });
+    }
+  }
 
   showModalBottomSheet<void>(
     context: context,
@@ -384,9 +531,55 @@ void openGovtHolidaySheet({
     builder: (context) => StatefulBuilder(
       builder: (context, setModalState) {
         final primary = Theme.of(context).colorScheme.primary;
-        final items = BdPayScaleData.govtHolidays
-            .where((h) => h.date.year == selectedYear)
-            .toList();
+        final orgName = viewModel.profile.organizationName.trim();
+        final orgLabel = orgName.isEmpty
+            ? lang.tr('Institution', 'প্রতিষ্ঠান')
+            : orgName;
+        final customOrgList = viewModel.getServiceMetaList('org_holidays');
+
+        final merged = <({
+          String? id,
+          DateTime date,
+          String title,
+          String category,
+          int days,
+          bool isCustom,
+          Map<String, dynamic>? raw,
+        })>[];
+
+        if (scopeFilter == 'all' || scopeFilter == 'govt') {
+          for (final h in BdPayScaleData.govtHolidays) {
+            if (h.date.year != selectedYear) continue;
+            merged.add((
+              id: null,
+              date: h.date,
+              title: bn ? h.titleBn : h.titleEn,
+              category: h.category,
+              days: 1,
+              isCustom: false,
+              raw: null,
+            ));
+          }
+        }
+
+        if (scopeFilter == 'all' || scopeFilter == 'org') {
+          for (final m in customOrgList) {
+            final d = DateTime.tryParse(m['date'] as String? ?? '');
+            if (d == null || d.year != selectedYear) continue;
+            merged.add((
+              id: m['id'] as String?,
+              date: d,
+              title: m['title'] as String? ?? '',
+              category: m['category'] as String? ?? 'Institution',
+              days: (m['days'] as num?)?.toInt() ?? 1,
+              isCustom: true,
+              raw: m,
+            ));
+          }
+        }
+
+        merged.sort((a, b) => a.date.compareTo(b.date));
+
         return Padding(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
           child: Column(
@@ -398,13 +591,17 @@ void openGovtHolidaySheet({
                 children: [
                   Expanded(
                     child: Text(
-                      lang.tr('BD Govt Holiday Calendar', 'সরকারি ছুটির ক্যালেন্ডার'),
+                      lang.tr(
+                        'Holiday Calendar (Govt & Institution)',
+                        'ছুটির ক্যালেন্ডার (সরকারি ও নিজ প্রতিষ্ঠান)',
+                      ),
                       style: const TextStyle(
-                        fontSize: 18,
+                        fontSize: 17.5,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   SegmentedButton<int>(
                     segments: const [
                       ButtonSegment(value: 2026, label: Text('2026')),
@@ -417,51 +614,196 @@ void openGovtHolidaySheet({
                 ],
               ),
               const SizedBox(height: 10),
-              Flexible(
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  itemCount: items.length,
-                  separatorBuilder: (_, _) => const Divider(height: 1),
-                  itemBuilder: (context, idx) {
-                    final h = items[idx];
-                    // Thu (4) or Sun (7) next to Fri/Sat creates a 3-day weekend!
-                    final isLongWeekend =
-                        h.date.weekday == DateTime.thursday ||
-                        h.date.weekday == DateTime.sunday;
-                    return ListTile(
-                      dense: true,
-                      leading: CircleAvatar(
-                        radius: 18,
-                        backgroundColor: primary.withValues(alpha: 0.12),
-                        child: Text(
-                          BnFormatters.number(h.date.day, isBn: bn),
-                          style: TextStyle(
-                            color: primary,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                      title: Text(
-                        bn ? h.titleBn : h.titleEn,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      subtitle: Text(
-                        '${BnFormatters.date(h.date, isBn: bn)} • ${h.category}',
-                      ),
-                      trailing: isLongWeekend
-                          ? Chip(
-                              backgroundColor:
-                                  AppTheme.accentGold.withValues(alpha: 0.18),
-                              label: Text(
-                                lang.tr('3-Day', 'টানা ৩ দিন'),
-                                style: const TextStyle(fontSize: 11),
-                              ),
-                            )
-                          : null,
-                    );
-                  },
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    ChoiceChip(
+                      label: Text(lang.tr('All Holidays', 'সব ছুটি')),
+                      selected: scopeFilter == 'all',
+                      onSelected: (_) => setModalState(() => scopeFilter = 'all'),
+                    ),
+                    const SizedBox(width: 6),
+                    ChoiceChip(
+                      label: Text(lang.tr('BD Govt', 'সরকারি')),
+                      selected: scopeFilter == 'govt',
+                      onSelected: (_) => setModalState(() => scopeFilter = 'govt'),
+                    ),
+                    const SizedBox(width: 6),
+                    ChoiceChip(
+                      label: Text(orgLabel),
+                      selected: scopeFilter == 'org',
+                      onSelected: (_) => setModalState(() => scopeFilter = 'org'),
+                    ),
+                  ],
                 ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  FilledButton.tonalIcon(
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: Text(lang.tr('Add Holiday', 'ছুটি যোগ করুন')),
+                    onPressed: () => showHolidayForm(
+                      ctx: context,
+                      setModalState: setModalState,
+                    ),
+                  ),
+                  if (customOrgList.isEmpty)
+                    ActionChip(
+                      avatar: const Icon(Icons.school_outlined, size: 16),
+                      label: Text(
+                        lang.tr(
+                          'Load Sample University Calendar',
+                          'নমুনা স্বায়ত্তশাসিত/বিশ্ববিদ্যালয় ছুটি যোগ',
+                        ),
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      onPressed: () async {
+                        final samples = [
+                          {
+                            'id': 'nu_1',
+                            'title': bn
+                                ? 'জাতীয় বিশ্ববিদ্যালয় প্রতিষ্ঠা দিবস'
+                                : 'National University Foundation Day',
+                            'category': 'Institution',
+                            'days': 1,
+                            'date': DateTime(selectedYear, 10, 21)
+                                .toIso8601String(),
+                          },
+                          {
+                            'id': 'nu_2',
+                            'title': bn
+                                ? 'গ্রীষ্মকালীন অবকাশ (প্রতিষ্ঠান)'
+                                : 'Summer Academic Vacation',
+                            'category': 'Academic',
+                            'days': 7,
+                            'date': DateTime(selectedYear, 6, 14)
+                                .toIso8601String(),
+                          },
+                          {
+                            'id': 'nu_3',
+                            'title': bn
+                                ? 'শীতকালীন অবকাশ (প্রতিষ্ঠান)'
+                                : 'Winter Academic Vacation',
+                            'category': 'Academic',
+                            'days': 10,
+                            'date': DateTime(selectedYear, 12, 20)
+                                .toIso8601String(),
+                          },
+                        ];
+                        await viewModel.saveServiceMetaList(
+                          'org_holidays',
+                          samples,
+                        );
+                        setModalState(() => scopeFilter = 'org');
+                      },
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Flexible(
+                child: merged.isEmpty
+                    ? Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 28),
+                        child: Text(
+                          lang.tr(
+                            'No holidays in this filter yet. Tap "Add Holiday" to create your institution calendar.',
+                            'এই ফিল্টারে কোনো ছুটি নেই। "ছুটি যোগ করুন" চেপে আপনার প্রতিষ্ঠানের ছুটি যুক্ত করুন।',
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      )
+                    : ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: merged.length,
+                        separatorBuilder: (_, _) => const Divider(height: 1),
+                        itemBuilder: (context, idx) {
+                          final h = merged[idx];
+                          final isLongWeekend =
+                              h.date.weekday == DateTime.thursday ||
+                              h.date.weekday == DateTime.sunday;
+                          final tileColor =
+                              h.isCustom ? AppTheme.accentGold : primary;
+                          final daysNote = h.days > 1
+                              ? ' • ${BnFormatters.number(h.days, isBn: bn)} ${lang.tr('days', 'দিন')}'
+                              : '';
+
+                          return ListTile(
+                            dense: true,
+                            leading: CircleAvatar(
+                              radius: 18,
+                              backgroundColor:
+                                  tileColor.withValues(alpha: 0.14),
+                              child: Text(
+                                BnFormatters.number(h.date.day, isBn: bn),
+                                style: TextStyle(
+                                  color: tileColor,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                            title: Text(
+                              h.title,
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            subtitle: Text(
+                              '${BnFormatters.date(h.date, isBn: bn)} • ${h.category}$daysNote',
+                            ),
+                            trailing: h.isCustom
+                                ? Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton(
+                                        tooltip: lang.tr('Edit', 'সম্পাদনা'),
+                                        icon: const Icon(
+                                          Icons.edit_outlined,
+                                          size: 18,
+                                        ),
+                                        onPressed: () => showHolidayForm(
+                                          ctx: context,
+                                          setModalState: setModalState,
+                                          existing: h.raw,
+                                        ),
+                                      ),
+                                      IconButton(
+                                        tooltip: lang.tr('Delete', 'মুছুন'),
+                                        icon: const Icon(
+                                          Icons.delete_outline_rounded,
+                                          size: 18,
+                                        ),
+                                        onPressed: () async {
+                                          final updated = customOrgList
+                                              .where((e) => e['id'] != h.id)
+                                              .toList();
+                                          await viewModel.saveServiceMetaList(
+                                            'org_holidays',
+                                            updated,
+                                          );
+                                          setModalState(() {});
+                                        },
+                                      ),
+                                    ],
+                                  )
+                                : (isLongWeekend
+                                    ? Chip(
+                                        backgroundColor: AppTheme.accentGold
+                                            .withValues(alpha: 0.18),
+                                        label: Text(
+                                          lang.tr('3-Day', 'টানা ৩ দিন'),
+                                          style:
+                                              const TextStyle(fontSize: 11),
+                                        ),
+                                      )
+                                    : null),
+                          );
+                        },
+                      ),
               ),
             ],
           ),
