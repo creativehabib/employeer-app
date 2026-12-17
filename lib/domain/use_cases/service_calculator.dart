@@ -155,6 +155,68 @@ class ServiceCalculator {
     );
   }
 
+  /// Calculates all past and remaining 3-year Recreation Leave (শ্রান্তি বিনোদন ছুটি)
+  /// cycles up to PRL start date so the employee can see every eligible date.
+  static ({
+    int completedCount,
+    int remainingCount,
+    List<({
+      int cycleNumber,
+      DateTime eligibleDate,
+      bool isCompleted,
+      bool isNext,
+      int daysRemaining,
+    })> cycles,
+  }) calculateUpcomingRecreationCycles(
+    EmployeeProfile profile, {
+    DateTime? now,
+  }) {
+    final today = _dateOnly(now ?? DateTime.now());
+    final anchor = _dateOnly(
+      profile.lastRecreationLeaveDate ?? profile.joiningDate,
+    );
+    final ret = calculateRetirement(profile, now: today);
+    final cutoff = ret.prlStartDate;
+
+    final list = <({
+      int cycleNumber,
+      DateTime eligibleDate,
+      bool isCompleted,
+      bool isNext,
+      int daysRemaining,
+    })>[];
+
+    var completedCount = 0;
+    var remainingCount = 0;
+    var markedNext = false;
+
+    for (var i = 1; i <= 25; i++) {
+      final cycleDate = addYearsSafe(anchor, i * 3);
+      if (cycleDate.isAfter(cutoff)) break;
+      final isCompleted = !cycleDate.isAfter(today);
+      final isNext = !isCompleted && !markedNext;
+      if (isNext) markedNext = true;
+      if (isCompleted) {
+        completedCount++;
+      } else {
+        remainingCount++;
+      }
+      list.add((
+        cycleNumber: i,
+        eligibleDate: cycleDate,
+        isCompleted: isCompleted,
+        isNext: isNext,
+        daysRemaining: cycleDate.difference(today).inDays,
+      ));
+    }
+
+    return (
+      completedCount: completedCount,
+      remainingCount: remainingCount,
+      cycles: list,
+    );
+  }
+
   /// Calculates PRL start (1 year prior) and Final Retirement date based on DOB
   /// and [EmployeeProfile.retirementAge] (default 59, or 60 / custom).
   static RetirementTimeline calculateRetirement(

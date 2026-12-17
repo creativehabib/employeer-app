@@ -381,80 +381,153 @@ class _ToolsScreenState extends State<ToolsScreen> {
   void _openDurationCalculator() {
     final lang = widget.languageController;
     final bn = lang.isBn;
-    var fromDate = widget.viewModel.profile.joiningDate;
+    final profile = widget.viewModel.profile;
+    var isAgeMode = true;
+    var fromDate = profile.dateOfBirth;
     var toDate = DateTime.now();
 
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       showDragHandle: true,
+      useSafeArea: true,
       builder: (context) => StatefulBuilder(
         builder: (context, setModalState) {
           final diff = ServiceCalculator.diffBetween(fromDate, toDate);
           final primary = Theme.of(context).colorScheme.primary;
+          final totalMonths = (diff.years * 12) + diff.months;
+          final totalWeeks = diff.totalDays ~/ 7;
+
+          final refToday = DateTime(toDate.year, toDate.month, toDate.day);
+          var nextBirthday = DateTime(refToday.year, fromDate.month, fromDate.day);
+          if (!nextBirthday.isAfter(refToday)) {
+            nextBirthday = DateTime(refToday.year + 1, fromDate.month, fromDate.day);
+          }
+          final daysToBirthday = nextBirthday.difference(refToday).inDays;
+
           return Padding(
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  lang.tr(
-                    'Age & Service Duration Calculator',
-                    'বয়স ও চাকরিকাল ক্যালকুলেটর',
-                  ),
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                ListTile(
-                  title: Text(lang.tr('Start Date', 'শুরুর তারিখ')),
-                  subtitle: Text(BnFormatters.date(fromDate, isBn: bn)),
-                  trailing: const Icon(Icons.edit_calendar_outlined),
-                  onTap: () async {
-                    final picked = await showDatePicker(
-                      context: context,
-                      initialDate: fromDate,
-                      firstDate: DateTime(1950),
-                      lastDate: DateTime(2050),
-                    );
-                    if (picked != null) setModalState(() => fromDate = picked);
-                  },
-                ),
-                ListTile(
-                  title: Text(lang.tr('End Date', 'শেষ তারিখ')),
-                  subtitle: Text(BnFormatters.date(toDate, isBn: bn)),
-                  trailing: const Icon(Icons.edit_calendar_outlined),
-                  onTap: () async {
-                    final picked = await showDatePicker(
-                      context: context,
-                      initialDate: toDate,
-                      firstDate: DateTime(1950),
-                      lastDate: DateTime(2050),
-                    );
-                    if (picked != null) setModalState(() => toDate = picked);
-                  },
-                ),
-                const SizedBox(height: 12),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: primary.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Text(
-                    '${BnFormatters.duration(diff, isBn: bn)} (${BnFormatters.number(diff.totalDays, isBn: bn)} ${lang.tr('days', 'দিন')})',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                      color: primary,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    lang.tr(
+                      'Age & Service Duration Calculator',
+                      'বয়স ও চাকরিকাল ক্যালকুলেটর',
                     ),
-                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 10),
+                  SegmentedButton<bool>(
+                    segments: [
+                      ButtonSegment(
+                        value: true,
+                        label: Text(lang.tr('Age Calculator', 'বয়স হিসাব')),
+                        icon: const Icon(Icons.cake_outlined, size: 17),
+                      ),
+                      ButtonSegment(
+                        value: false,
+                        label: Text(lang.tr('Date / Service', 'চাকরিকাল / ব্যবধান')),
+                        icon: const Icon(Icons.work_outline_rounded, size: 17),
+                      ),
+                    ],
+                    selected: {isAgeMode},
+                    onSelectionChanged: (s) => setModalState(() {
+                      isAgeMode = s.first;
+                      fromDate =
+                          isAgeMode ? profile.dateOfBirth : profile.joiningDate;
+                    }),
+                  ),
+                  const SizedBox(height: 8),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      isAgeMode
+                          ? lang.tr('Date of Birth (Any Person)', 'জন্মতারিখ (যেকোনো ব্যক্তি)')
+                          : lang.tr('Start Date', 'শুরুর তারিখ'),
+                    ),
+                    subtitle: Text(BnFormatters.date(fromDate, isBn: bn)),
+                    trailing: const Icon(Icons.edit_calendar_outlined),
+                    onTap: () async {
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: fromDate,
+                        firstDate: DateTime(1930),
+                        lastDate: DateTime(2050),
+                      );
+                      if (picked != null) setModalState(() => fromDate = picked);
+                    },
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      isAgeMode
+                          ? lang.tr('Calculate As Of Date', 'যে তারিখ পর্যন্ত হিসাব')
+                          : lang.tr('End Date', 'শেষ তারিখ'),
+                    ),
+                    subtitle: Text(BnFormatters.date(toDate, isBn: bn)),
+                    trailing: const Icon(Icons.edit_calendar_outlined),
+                    onTap: () async {
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: toDate,
+                        firstDate: DateTime(1930),
+                        lastDate: DateTime(2065),
+                      );
+                      if (picked != null) setModalState(() => toDate = picked);
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: primary.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Column(
+                      children: [
+                        Text(
+                          BnFormatters.duration(diff, isBn: bn),
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 18,
+                            color: primary,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          '${BnFormatters.number(totalMonths, isBn: bn)} ${lang.tr('months', 'মাস')} • '
+                          '${BnFormatters.number(totalWeeks, isBn: bn)} ${lang.tr('weeks', 'সপ্তাহ')} • '
+                          '${BnFormatters.number(diff.totalDays, isBn: bn)} ${lang.tr('days', 'দিন')}',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                        if (isAgeMode) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            '${lang.tr('Next Birthday in', 'পরবর্তী জন্মদিন')}: ${BnFormatters.number(daysToBirthday, isBn: bn)} ${lang.tr('days', 'দিন বাকি')}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppTheme.accentGold,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           );
         },

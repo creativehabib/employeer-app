@@ -523,6 +523,15 @@ void main() {
       expect(tada.hotelClaim, 3000);
       expect(tada.totalClaim, 7414);
 
+      // Recreation Leave future schedule cycles before PRL
+      final schedule = ServiceCalculator.calculateUpcomingRecreationCycles(
+        userProfile,
+        now: DateTime(2026, 12, 17),
+      );
+      expect(schedule.completedCount, 2);
+      expect(schedule.remainingCount, greaterThanOrEqualTo(5));
+      expect(schedule.cycles.any((c) => c.isNext && !c.isCompleted), isTrue);
+
       final tadaPdf = await PayslipPdfService.buildTaDaBillPdf(
         profile: userProfile,
         distanceKm: 200,

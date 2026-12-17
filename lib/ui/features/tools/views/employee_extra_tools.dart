@@ -4,6 +4,7 @@ import 'package:printing/printing.dart';
 import 'package:employeer_app/data/services/app_update_service.dart';
 import 'package:employeer_app/data/services/bd_payscale_data.dart';
 import 'package:employeer_app/data/services/payslip_pdf_service.dart';
+import 'package:employeer_app/domain/models/employee_profile.dart';
 import 'package:employeer_app/domain/use_cases/service_calculator.dart';
 import 'package:employeer_app/ui/core/app_strings.dart';
 import 'package:employeer_app/ui/core/app_theme.dart';
@@ -1149,3 +1150,162 @@ Widget _kvTile(String label, String value) {
 }
 
 Widget _kvRow(String label, String value) => _kvTile(label, value);
+
+/// Opens full lifetime & remaining Recreation Leave (শ্রান্তি বিনোদন ছুটি)
+/// schedule up to PRL start date with exact dates for each 3-year cycle.
+void openRecreationScheduleSheet({
+  required BuildContext context,
+  required EmployeeProfile profile,
+  required LanguageController lang,
+}) {
+  final bn = lang.isBn;
+  final schedule = ServiceCalculator.calculateUpcomingRecreationCycles(profile);
+  final ret = ServiceCalculator.calculateRetirement(profile);
+  final primary = Theme.of(context).colorScheme.primary;
+
+  showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (context) => Padding(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            lang.tr(
+              'Remaining Recreation Leave Schedule',
+              'বাকি শ্রান্তি বিনোদন ছুটির পূর্ণাঙ্গ তালিকা',
+            ),
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '${lang.tr('PRL Cutoff', 'পিআরএল শুরু')}: ${BnFormatters.date(ret.prlStartDate, isBn: bn)} • '
+            '${lang.tr('Remaining', 'অবশিষ্ট')}: ${BnFormatters.number(schedule.remainingCount, isBn: bn)} ${lang.tr('cycles', 'টি')}',
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
+              color: primary,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: primary.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                Column(
+                  children: [
+                    Text(
+                      BnFormatters.number(schedule.remainingCount, isBn: bn),
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: primary,
+                      ),
+                    ),
+                    Text(
+                      lang.tr('Remaining', 'ভবিষ্যতে পাবেন'),
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ],
+                ),
+                Column(
+                  children: [
+                    Text(
+                      BnFormatters.number(schedule.completedCount, isBn: bn),
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      lang.tr('Completed', 'সম্পন্ন চক্র'),
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (schedule.cycles.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 20),
+              child: Text(
+                lang.tr(
+                  'No remaining 3-year recreation leave cycles before PRL date.',
+                  'পিআরএল শুরুর আগে আর কোনো ৩ বছরের শ্রান্তি বিনোদন চক্র বাকি নেই।',
+                ),
+                textAlign: TextAlign.center,
+              ),
+            )
+          else
+            Flexible(
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: schedule.cycles.length,
+                separatorBuilder: (_, _) => const Divider(height: 1),
+                itemBuilder: (context, i) {
+                  final c = schedule.cycles[i];
+                  final chipColor = c.isCompleted
+                      ? Colors.grey
+                      : (c.isNext ? primary : AppTheme.accentGold);
+                  final statusText = c.isCompleted
+                      ? lang.tr('Completed', 'সম্পন্ন')
+                      : (c.isNext
+                          ? lang.tr('Next Due', 'পরবর্তী')
+                          : lang.tr('Upcoming', 'আসন্ন'));
+                  return ListTile(
+                    dense: true,
+                    leading: CircleAvatar(
+                      radius: 17,
+                      backgroundColor: chipColor.withValues(alpha: 0.14),
+                      child: Text(
+                        BnFormatters.number(c.cycleNumber, isBn: bn),
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: chipColor,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                    title: Text(
+                      BnFormatters.date(c.eligibleDate, isBn: bn),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        decoration:
+                            c.isCompleted ? TextDecoration.lineThrough : null,
+                      ),
+                    ),
+                    subtitle: Text(
+                      c.isCompleted
+                          ? lang.tr('3-Year cycle elapsed', '৩ বছর মেয়াদ পূর্ণ হয়েছে')
+                          : '${lang.tr('In', 'বাকি')} ${BnFormatters.number(c.daysRemaining, isBn: bn)} ${lang.tr('days', 'দিন')}',
+                    ),
+                    trailing: Chip(
+                      backgroundColor: chipColor.withValues(alpha: 0.14),
+                      label: Text(
+                        statusText,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: chipColor,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:employeer_app/domain/models/app_update_info.dart';
 import 'package:employeer_app/domain/models/employee_profile.dart';
 import 'package:employeer_app/domain/models/monthly_payslip.dart';
+import 'package:employeer_app/domain/use_cases/service_calculator.dart';
 import 'package:employeer_app/ui/core/app_strings.dart';
 import 'package:employeer_app/ui/core/app_theme.dart';
 import 'package:employeer_app/ui/core/bn_formatters.dart';
@@ -9,6 +10,7 @@ import 'package:employeer_app/ui/core/widgets/app_update_dialog.dart';
 import 'package:employeer_app/ui/core/widgets/metric_card.dart';
 import 'package:employeer_app/ui/core/widgets/profile_avatar.dart';
 import 'package:employeer_app/ui/features/dashboard/view_models/employee_view_model.dart';
+import 'package:employeer_app/ui/features/tools/views/employee_extra_tools.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({
@@ -148,19 +150,24 @@ class DashboardScreen extends StatelessWidget {
                         'পরবর্তী শ্রান্তি বিনোদন',
                       ),
                       value: BnFormatters.date(rec.nextEligibleDate, isBn: bn),
-                      badgeText: lang.tr('3-Yr Cycle', '৩ বছর চক্র'),
+                      badgeText:
+                          '${BnFormatters.number(ServiceCalculator.calculateUpcomingRecreationCycles(p).remainingCount, isBn: bn)} ${lang.tr('Left', 'টি বাকি')}',
                       subtitle: rec.isCurrentlyDue
                           ? lang.tr(
-                              'Eligible for application now!',
-                              'এখন আবেদনের সময় হয়েছে!',
+                              'Eligible now! Tap for all dates',
+                              'আবেদনের সময় হয়েছে! সব তারিখ দেখুন',
                             )
                           : lang.tr(
-                              '${rec.daysRemaining} days remaining',
-                              'বাকি ${BnFormatters.number(rec.daysRemaining)} দিন',
+                              '${rec.daysRemaining} days • Tap for full list',
+                              'বাকি ${BnFormatters.number(rec.daysRemaining)} দিন • সব তারিখ দেখুন',
                             ),
                       icon: Icons.beach_access_rounded,
                       accentColor: AppTheme.accentGold,
-                      onTap: () => onNavigateTab(2),
+                      onTap: () => openRecreationScheduleSheet(
+                        context: context,
+                        profile: p,
+                        lang: lang,
+                      ),
                     ),
                     MetricCard(
                       title: lang.tr(

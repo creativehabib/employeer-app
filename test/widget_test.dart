@@ -70,13 +70,27 @@ void main() {
       await tester.tap(find.byIcon(Icons.event_available_outlined));
       await tester.pumpAndSettle();
       expect(find.text('Leaves & Encashment'), findsOneWidget);
+      await tester.drag(find.byType(ListView).first, const Offset(0, -350));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Recreation Leave (3-Year Cycle)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Remaining Recreation Leave Schedule'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
 
       await tester.tap(find.byIcon(Icons.auto_awesome_mosaic_outlined));
       await tester.pumpAndSettle();
       expect(find.text('Tools & Reminders'), findsOneWidget);
       expect(find.text('Arrear Calc'), findsOneWidget);
       expect(find.text('Bonus Tracker'), findsOneWidget);
-      await tester.drag(find.byType(ListView).first, const Offset(0, -1100));
+      await tester.drag(find.byType(ListView).first, const Offset(0, -250));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Age & Service'));
+      await tester.pumpAndSettle();
+      expect(find.text('Age Calculator'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView).first, const Offset(0, -850));
       await tester.pumpAndSettle();
       expect(find.text('Holidays (Govt/Org)'), findsOneWidget);
       expect(find.text('TA/DA Tour Bill'), findsOneWidget);

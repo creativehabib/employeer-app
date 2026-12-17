@@ -5,6 +5,7 @@ import 'package:employeer_app/ui/core/app_strings.dart';
 import 'package:employeer_app/ui/core/app_theme.dart';
 import 'package:employeer_app/ui/core/bn_formatters.dart';
 import 'package:employeer_app/ui/features/dashboard/view_models/employee_view_model.dart';
+import 'package:employeer_app/ui/features/tools/views/employee_extra_tools.dart';
 
 class LeavesScreen extends StatefulWidget {
   const LeavesScreen({
@@ -310,28 +311,40 @@ class _LeavesScreenState extends State<LeavesScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              Card(
-                child: ListTile(
-                  leading: const CircleAvatar(
-                    backgroundColor: Color(0xFFFFF3D6),
-                    child: Icon(
-                      Icons.beach_access_rounded,
-                      color: AppTheme.accentGold,
+              Builder(
+                builder: (context) {
+                  final schedule =
+                      ServiceCalculator.calculateUpcomingRecreationCycles(p);
+                  return Card(
+                    child: ListTile(
+                      onTap: () => openRecreationScheduleSheet(
+                        context: context,
+                        profile: p,
+                        lang: lang,
+                      ),
+                      leading: const CircleAvatar(
+                        backgroundColor: Color(0xFFFFF3D6),
+                        child: Icon(
+                          Icons.beach_access_rounded,
+                          color: AppTheme.accentGold,
+                        ),
+                      ),
+                      title: Text(
+                        lang.tr(
+                          'Recreation Leave (3-Year Cycle)',
+                          'শ্রান্তি বিনোদন ছুটি (৩ বছর পর পর)',
+                        ),
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      subtitle: Text(
+                        '${lang.tr('Next Date', 'পরবর্তী তারিখ')}: ${BnFormatters.date(rec.nextEligibleDate, isBn: bn)}\n'
+                        '${lang.tr('Remaining', 'বাকি আছে')}: ${BnFormatters.number(schedule.remainingCount, isBn: bn)} ${lang.tr('cycles • Tap to view dates', 'টি • সব তারিখ দেখতে ট্যাপ করুন')}',
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      isThreeLine: true,
                     ),
-                  ),
-                  title: Text(
-                    lang.tr(
-                      'Recreation Leave (3-Year Cycle)',
-                      'শ্রান্তি বিনোদন ছুটি (৩ বছর পর পর)',
-                    ),
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  subtitle: Text(
-                    '${lang.tr('Next Date', 'পরবর্তী তারিখ')}: ${BnFormatters.date(rec.nextEligibleDate, isBn: bn)}\n'
-                    '${lang.tr('Remaining', 'বাকি সময়')}: ${BnFormatters.number(rec.daysRemaining, isBn: bn)} ${lang.tr('days', 'দিন')} • ${lang.tr('Cycles', 'চক্র')}: ${BnFormatters.number(rec.completedCycles, isBn: bn)}',
-                  ),
-                  isThreeLine: true,
-                ),
+                  );
+                },
               ),
               const SizedBox(height: 18),
               Text(
