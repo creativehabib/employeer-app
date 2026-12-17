@@ -44,6 +44,7 @@ class EmployeeRepository {
   final bool _firebaseReady;
 
   bool get isFirebaseReady => _firebaseReady;
+  String? lastDirectoryError;
 
   static const _currentUidKey = 'current_uid';
   static const _usersKey = 'local_users_map';
@@ -135,6 +136,9 @@ class EmployeeRepository {
         }
         await user.reload();
         final refreshed = FirebaseAuth.instance.currentUser!;
+        if (refreshed.emailVerified) {
+          await refreshed.getIdToken(true);
+        }
         await _local.setString(_currentUidKey, refreshed.uid);
 
         if (refreshed.emailVerified) {
@@ -154,11 +158,16 @@ class EmployeeRepository {
           }
           return updated;
         }
-        return _defaultProfileTemplate(
+        final fallback = _defaultProfileTemplate(
           uid: refreshed.uid,
           email: normalizedEmail,
           verified: refreshed.emailVerified,
         );
+        await _saveLocalUser(fallback);
+        if (refreshed.emailVerified) {
+          await _upsertFirestoreProfile(fallback);
+        }
+        return fallback;
       } on FirebaseAuthException catch (e) {
         throw AuthException(_mapFirebaseAuthError(e));
       }
@@ -206,6 +215,7 @@ class EmployeeRepository {
       final refreshed = FirebaseAuth.instance.currentUser;
       if (refreshed == null) return null;
       if (refreshed.emailVerified) {
+        await refreshed.getIdToken(true);
         final updated = current.copyWith(isEmailVerified: true);
         await _saveLocalUser(updated);
         await _upsertFirestoreProfile(updated);
@@ -231,10 +241,19 @@ class EmployeeRepository {
       final refreshed = FirebaseAuth.instance.currentUser;
       if (refreshed == null) return null;
       if (refreshed.emailVerified) {
+        await refreshed.getIdToken(true);
         final remote = await _fetchFirestoreProfile(refreshed.uid);
         if (remote != null) {
           final synced = remote.copyWith(isEmailVerified: true);
           await _saveLocalUser(synced);
+          return synced;
+        }
+        final local = _loadLocalUserById(refreshed.uid);
+        if (local != null) {
+          final synced = local.copyWith(isEmailVerified: true);
+          await _saveLocalUser(synced);
+          await _upsertFirestoreProfile(synced);
+          await _seedDefaultDeductions(synced.id, synced.organizationType);
           return synced;
         }
       }
@@ -371,18 +390,73 @@ class EmployeeRepository {
     );
   }
 
-  /// Admin Panel: lists all employees (Firestore when online, else local store).
+  String formatDirectoryError(Object error) {
+    if (error is FirebaseException && error.code == 'permission-denied') {
+      return 'Firestore অনুমতি মেলেনি (permission-denied): অ্যাডমিন অ্যাকাউন্টের ইমেইল ভেরিফাইড, Firestore-এ আপনার /employees/{uid} ডকুমেন্টে role: "admin" এবং প্রকাশিত firestore.rules আছে কি না যাচাই করুন।';
+    }
+    if (error is FirebaseException) {
+      return 'Firestore ডিরেক্টরি ত্রুটি (${error.code}): ${error.message ?? ''}';
+    }
+    return error.toString();
+  }
+
+  /// Admin Panel: lists all employees (Firestore server-first when online, else local store).
   Future<List<EmployeeProfile>> fetchAllEmployees() async {
     await _ensureDemoAccountsSeeded();
+    lastDirectoryError = null;
     if (_firebaseReady) {
       try {
-        final snap = await FirebaseFirestore.instance.collection('employees').get();
+        final user = FirebaseAuth.instance.currentUser;
+        if (user != null) {
+          await user.reload();
+          if (FirebaseAuth.instance.currentUser?.emailVerified == true) {
+            await FirebaseAuth.instance.currentUser?.getIdToken(true);
+          }
+        }
+        QuerySnapshot<Map<String, dynamic>> snap;
+        try {
+          snap = await FirebaseFirestore.instance
+              .collection('employees')
+              .get(const GetOptions(source: Source.server));
+        } on FirebaseException catch (serverErr) {
+          if (serverErr.code == 'permission-denied' ||
+              serverErr.code == 'unauthenticated') {
+            rethrow;
+          }
+          snap = await FirebaseFirestore.instance.collection('employees').get();
+        }
         return snap.docs
-            .map((d) => EmployeeProfile.fromMap({...d.data(), 'id': d.id}))
+            .map(
+              (d) => EmployeeProfile.fromMap(
+                _normalizeFirestoreMap(d.data(), d.id),
+              ),
+            )
             .toList();
-      } catch (_) {}
+      } catch (e) {
+        lastDirectoryError = formatDirectoryError(e);
+      }
     }
     return _loadAllLocalUsers().values.toList();
+  }
+
+  /// Admin Panel: real-time stream of all registered employees in Firestore.
+  Stream<List<EmployeeProfile>> watchAllEmployees() {
+    if (!_firebaseReady) return const Stream.empty();
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || !user.emailVerified) return const Stream.empty();
+    return FirebaseFirestore.instance
+        .collection('employees')
+        .snapshots()
+        .map((snap) {
+      lastDirectoryError = null;
+      return snap.docs
+          .map(
+            (d) => EmployeeProfile.fromMap(
+              _normalizeFirestoreMap(d.data(), d.id),
+            ),
+          )
+          .toList();
+    });
   }
 
   /// Admin Panel: toggles active status or updates an employee's record.

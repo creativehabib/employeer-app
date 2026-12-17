@@ -38,6 +38,8 @@ class EmployeeViewModel extends ChangeNotifier {
 
   List<EmployeeProfile> _allEmployees = [];
   List<EmployeeProfile> get allEmployees => List.unmodifiable(_allEmployees);
+  String? _directoryError;
+  String? get directoryError => _directoryError ?? _repository.lastDirectoryError;
 
   AppUpdateInfo? _appUpdateInfo;
   AppUpdateInfo? get appUpdateInfo => _appUpdateInfo;
@@ -45,11 +47,13 @@ class EmployeeViewModel extends ChangeNotifier {
 
   StreamSubscription<AppUpdateInfo?>? _appUpdateSub;
   StreamSubscription<EmployeeProfile?>? _profileSub;
+  StreamSubscription<List<EmployeeProfile>>? _allEmployeesSub;
 
   @override
   void dispose() {
     _appUpdateSub?.cancel();
     _profileSub?.cancel();
+    _allEmployeesSub?.cancel();
     super.dispose();
   }
 
@@ -86,11 +90,28 @@ class EmployeeViewModel extends ChangeNotifier {
       );
       if (_profile.isAdmin) {
         _allEmployees = await _repository.fetchAllEmployees();
+        _directoryError = _repository.lastDirectoryError;
+        _subscribeAdminDirectory();
       }
     } finally {
       _isLoading = false;
       notifyListeners();
     }
+  }
+
+  void _subscribeAdminDirectory() {
+    _allEmployeesSub?.cancel();
+    _allEmployeesSub = _repository.watchAllEmployees().listen(
+      (list) {
+        _allEmployees = list;
+        _directoryError = null;
+        notifyListeners();
+      },
+      onError: (Object error) {
+        _directoryError = _repository.formatDirectoryError(error);
+        notifyListeners();
+      },
+    );
   }
 
   Future<void> refreshAppUpdate() async {
@@ -109,6 +130,10 @@ class EmployeeViewModel extends ChangeNotifier {
 
   Future<void> refreshAdminDirectory() async {
     _allEmployees = await _repository.fetchAllEmployees();
+    _directoryError = _repository.lastDirectoryError;
+    if (_profile.isAdmin) {
+      _subscribeAdminDirectory();
+    }
     notifyListeners();
   }
 
