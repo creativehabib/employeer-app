@@ -694,6 +694,273 @@ class ServiceCalculator {
     );
   }
 
+  /// Computes month-by-month Arrear (বকেয়া বেতন) report between [fromMonth]
+  /// and [toMonth] inclusive, comparing due 9th Pay Scale salary against
+  /// [drawnBasicSalary] actually drawn under the prior pay scale.
+  static ({
+    List<({
+      DateTime month,
+      double dueBasic,
+      double drawnBasic,
+      double basicDiff,
+      double allowanceDiff,
+      double monthArrear,
+    })> rows,
+    double totalBasicArrear,
+    double totalAllowanceArrear,
+    double totalArrear,
+  }) calculateArrearReport({
+    required EmployeeProfile profile,
+    required DateTime fromMonth,
+    required DateTime toMonth,
+    double? drawnBasicSalary,
+    double? drawnMedicalAllowance,
+  }) {
+    final start = DateTime(fromMonth.year, fromMonth.month, 1);
+    final end = DateTime(toMonth.year, toMonth.month, 1);
+    if (end.isBefore(start)) {
+      return (
+        rows: const [],
+        totalBasicArrear: 0,
+        totalAllowanceArrear: 0,
+        totalArrear: 0,
+      );
+    }
+
+    final drawnBasic = (drawnBasicSalary != null && drawnBasicSalary > 0)
+        ? drawnBasicSalary
+        : ((profile.pre2026Basic != null && profile.pre2026Basic! > 0)
+            ? profile.pre2026Basic!
+            : profile.basicSalary);
+    final drawnMed = drawnMedicalAllowance ?? profile.medicalAllowance;
+
+    final drawnHra = BdPayScaleData.calculateHouseRent(
+      basicSalary: drawnBasic,
+      area: profile.postingArea,
+      payGrade: profile.payGrade,
+      asOf: DateTime(2026, 6, 1),
+      customPercent: profile.houseRentPercent,
+    ).amount;
+    final drawnEdu = BdPayScaleData.educationAllowance(profile.childrenCount);
+    final drawnTiffin = profile.organizationType == OrganizationType.private
+        ? 0.0
+        : BdPayScaleData.tiffinAllowance(profile.payGrade);
+    final drawnTotalAllowances = drawnHra + drawnMed + drawnEdu + drawnTiffin;
+
+    final rows = <({
+      DateTime month,
+      double dueBasic,
+      double drawnBasic,
+      double basicDiff,
+      double allowanceDiff,
+      double monthArrear,
+    })>[];
+
+    var totalBasicArrear = 0.0;
+    var totalAllowanceArrear = 0.0;
+    var cursor = start;
+    var guard = 0;
+
+    while (!cursor.isAfter(end) && guard < 60) {
+      final dueSlip = buildPayslip(
+        profile: profile,
+        deductions: const [],
+        loans: const [],
+        now: cursor,
+      );
+      final dueAllowances = dueSlip.houseRentAllowance +
+          dueSlip.medicalAllowance +
+          dueSlip.educationAllowance +
+          dueSlip.tiffinAllowance +
+          dueSlip.mobileAllowance;
+
+      final basicDiff =
+          (dueSlip.basicSalary - drawnBasic).clamp(0.0, double.infinity);
+      final allowDiff =
+          (dueAllowances - drawnTotalAllowances).clamp(0.0, double.infinity);
+      final monthArrear = basicDiff + allowDiff;
+
+      rows.add((
+        month: cursor,
+        dueBasic: dueSlip.basicSalary,
+        drawnBasic: drawnBasic,
+        basicDiff: basicDiff,
+        allowanceDiff: allowDiff,
+        monthArrear: monthArrear,
+      ));
+      totalBasicArrear += basicDiff;
+      totalAllowanceArrear += allowDiff;
+
+      cursor = DateTime(cursor.year, cursor.month + 1, 1);
+      guard++;
+    }
+
+    return (
+      rows: rows,
+      totalBasicArrear: totalBasicArrear.roundToDouble(),
+      totalAllowanceArrear: totalAllowanceArrear.roundToDouble(),
+      totalArrear: (totalBasicArrear + totalAllowanceArrear).roundToDouble(),
+    );
+  }
+
+  /// Calculates Bangladesh Govt Festival Bonuses (2 × 100% Basic) and
+  /// Boishakhi / Bangla Noboborsho Allowance (20% of Basic).
+  static ({
+    double currentBasic,
+    double eidBonusEach,
+    double boishakhiAllowance,
+    double annualBonusTotal,
+    double jul2027BonusTotal,
+  }) calculateAnnualBonuses(
+    EmployeeProfile profile, {
+    DateTime? now,
+  }) {
+    final currentBasic = effectiveBasicSalary(profile, now: now);
+    final jul2027Basic = effectiveBasicSalary(
+      profile,
+      now: DateTime(2027, 7, 1),
+    );
+    final eidEach = currentBasic.roundToDouble();
+    final boishakhi = (currentBasic * 0.20).roundToDouble();
+    return (
+      currentBasic: currentBasic,
+      eidBonusEach: eidEach,
+      boishakhiAllowance: boishakhi,
+      annualBonusTotal: (eidEach * 2) + boishakhi,
+      jul2027BonusTotal: (jul2027Basic * 2.20).roundToDouble(),
+    );
+  }
+
+  /// Builds automatic career milestones (Joining, Pay Scale phases, Recreation Leave cycles, PRL & Retirement).
+  static List<({DateTime date, String title, String detail})>
+      buildCareerMilestones(
+    EmployeeProfile profile, {
+    bool isBn = true,
+  }) {
+    final list = <({DateTime date, String title, String detail})>[
+      (
+        date: _dateOnly(profile.joiningDate),
+        title: isBn ? 'চাকরিতে যোগদান' : 'Joined Service',
+        detail: '${profile.designation} • ${profile.organizationName}',
+      ),
+    ];
+
+    if (profile.organizationType != OrganizationType.private &&
+        profile.payGrade > 0) {
+      final p1 = effectiveBasicSalary(profile, now: DateTime(2026, 7, 1));
+      final p2 = effectiveBasicSalary(profile, now: DateTime(2027, 1, 1));
+      final p3 = effectiveBasicSalary(profile, now: DateTime(2027, 7, 1));
+      final jan28 = buildPayslip(
+        profile: profile,
+        deductions: const [],
+        loans: const [],
+        now: DateTime(2028, 1, 1),
+      );
+      list.addAll([
+        (
+          date: DateTime(2026, 7, 1),
+          title: isBn ? '৯ম পে-স্কেল ধাপ-১' : '9th Pay Scale Phase 1',
+          detail: '${isBn ? 'মূল বেতন' : 'Basic'}: ${p1.round()}',
+        ),
+        (
+          date: DateTime(2027, 1, 1),
+          title: isBn ? '৯ম পে-স্কেল ধাপ-২' : '9th Pay Scale Phase 2',
+          detail: '${isBn ? 'মূল বেতন' : 'Basic'}: ${p2.round()}',
+        ),
+        (
+          date: DateTime(2027, 7, 1),
+          title: isBn ? '১০০% স্কেল + ইনক্রিমেন্ট' : '100% Scale + Annual Inc',
+          detail: '${isBn ? 'মূল বেতন' : 'Basic'}: ${p3.round()}',
+        ),
+        (
+          date: DateTime(2028, 1, 1),
+          title: isBn ? '২০২৮ পূর্ণাঙ্গ ভাতা কার্যকর' : '2028 Full Allowances Effective',
+          detail: '${isBn ? 'সর্বমোট' : 'Gross'}: ${jan28.grossSalary.round()}',
+        ),
+      ]);
+    }
+
+    final rec = calculateRecreationLeave(profile);
+    list.add((
+      date: rec.nextEligibleDate,
+      title: isBn ? 'পরবর্তী শ্রান্তি বিনোদন ছুটি' : 'Next Recreation Leave Eligible',
+      detail: isBn ? 'প্রতি ৩ বছর অন্তর (১৫ দিন)' : '3-year cycle (15 days)',
+    ));
+
+    final ret = calculateRetirement(profile);
+    list.addAll([
+      (
+        date: ret.prlStartDate,
+        title: isBn ? 'পিআরএল (PRL) শুরু' : 'PRL Start Date',
+        detail: isBn ? 'অবসর-পূর্ব ১ বছরের ছুটি' : '1-year Pre-Retirement Leave',
+      ),
+      (
+        date: ret.finalRetirementDate,
+        title: isBn ? 'চূড়ান্ত অবসর গ্রহণ' : 'Final Retirement',
+        detail: isBn ? '${profile.retirementAge} বছর পূর্তি' : 'At age ${profile.retirementAge}',
+      ),
+    ]);
+
+    list.sort((a, b) => a.date.compareTo(b.date));
+    return list;
+  }
+
+  /// Calculates official Bangladesh TA/DA (Travel & Daily Allowance) tour bill
+  /// by grade tier, city corporation surcharge, halt days, mileage, and hotel stay.
+  static ({
+    double dailyAllowanceRate,
+    double totalDailyAllowance,
+    double travelAllowance,
+    double hotelClaim,
+    double totalClaim,
+  }) calculateTaDa({
+    required int payGrade,
+    required double distanceKm,
+    required int haltDays,
+    required bool isCityCorp,
+    double mileageRatePerKm = 0,
+    double hotelExpense = 0,
+  }) {
+    // Standard Bangladesh Govt Grade-wise Daily Allowance rates (Tk/day)
+    final double baseDa = switch (payGrade) {
+      <= 0 => 800.0,
+      <= 5 => 1400.0,
+      <= 9 => 1000.0,
+      <= 16 => 750.0,
+      _ => 600.0,
+    };
+    final effectiveDaRate = isCityCorp ? (baseDa * 1.25).roundToDouble() : baseDa;
+    final totalDa = effectiveDaRate * haltDays.clamp(0, 90);
+
+    // Default road/rail mileage if custom rate not provided
+    final rateKm = mileageRatePerKm > 0
+        ? mileageRatePerKm
+        : (payGrade > 0 && payGrade <= 9 ? 12.0 : 8.0);
+    final travelTa = (distanceKm.clamp(0, 10000) * rateKm).roundToDouble();
+
+    final maxHotelPerNight = switch (payGrade) {
+      <= 5 => 4500.0,
+      <= 9 => 3000.0,
+      <= 16 => 2000.0,
+      _ => 1200.0,
+    };
+    final maxHotelTotal =
+        maxHotelPerNight * (haltDays - 1).clamp(0, 90);
+    final claimedHotel = hotelExpense <= 0
+        ? 0.0
+        : (hotelExpense > maxHotelTotal && maxHotelTotal > 0
+            ? maxHotelTotal
+            : hotelExpense);
+
+    return (
+      dailyAllowanceRate: effectiveDaRate,
+      totalDailyAllowance: totalDa.roundToDouble(),
+      travelAllowance: travelTa,
+      hotelClaim: claimedHotel.roundToDouble(),
+      totalClaim: (totalDa + travelTa + claimedHotel).roundToDouble(),
+    );
+  }
+
   /// Calculates Bangladesh NBR income tax & monthly TDS using current AY 2026-27
   /// progressive slabs (10%/15%/20%/25%/30%) and minimum tax (৳5,000/yr).
   ///

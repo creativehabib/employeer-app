@@ -461,5 +461,80 @@ void main() {
       expect(fixationBytes.length, greaterThan(500));
       expect(String.fromCharCodes(fixationBytes.take(4)), '%PDF');
     });
+
+    test('calculates Arrear Salary Report, Bonuses, Career, Holidays, and TA/DA cleanly', () async {
+      final userProfile = sampleProfile.copyWith(
+        payGrade: 10,
+        basicSalary: 30080,
+        pre2026Basic: 19460,
+        postingArea: PostingArea.dhakaCity,
+        childrenCount: 1,
+        otherAllowance: 0,
+        createdAt: DateTime(2026, 12, 17),
+      );
+
+      // 6 months (Jul 2026 - Dec 2026): due basic 30,080 vs drawn 19,460 -> 10,620 * 6 = 63,720
+      final arrear = ServiceCalculator.calculateArrearReport(
+        profile: userProfile,
+        fromMonth: DateTime(2026, 7, 1),
+        toMonth: DateTime(2026, 12, 1),
+        drawnBasicSalary: 19460,
+      );
+      expect(arrear.rows.length, 6);
+      expect(arrear.totalBasicArrear, 63720);
+      expect(arrear.totalArrear, 63720);
+
+      final arrearPdf = await PayslipPdfService.buildArrearReportPdf(
+        profile: userProfile,
+        fromMonth: DateTime(2026, 7, 1),
+        toMonth: DateTime(2026, 12, 1),
+        rows: arrear.rows,
+        totalBasicArrear: arrear.totalBasicArrear,
+        totalAllowanceArrear: arrear.totalAllowanceArrear,
+        totalArrear: arrear.totalArrear,
+      );
+      expect(String.fromCharCodes(arrearPdf.take(4)), '%PDF');
+
+      // Festival bonuses + Boishakhi (on 30,080 in Dec 2026 -> 30,080*2 + 6,016 = 66,176)
+      final bonuses = ServiceCalculator.calculateAnnualBonuses(
+        userProfile,
+        now: DateTime(2026, 12, 17),
+      );
+      expect(bonuses.eidBonusEach, 30080);
+      expect(bonuses.boishakhiAllowance, 6016);
+      expect(bonuses.annualBonusTotal, 66176);
+
+      // Career milestones + Govt holidays
+      final milestones = ServiceCalculator.buildCareerMilestones(userProfile, isBn: false);
+      expect(milestones.length, greaterThanOrEqualTo(7));
+      expect(BdPayScaleData.govtHolidays.length, greaterThanOrEqualTo(15));
+
+      // TA/DA Tour bill (Grade 10 City Corp -> DA 750 * 1.25 = 938/day)
+      final tada = ServiceCalculator.calculateTaDa(
+        payGrade: 10,
+        distanceKm: 200,
+        haltDays: 3,
+        isCityCorp: true,
+        hotelExpense: 3000,
+      );
+      expect(tada.dailyAllowanceRate, 938);
+      expect(tada.totalDailyAllowance, 2814);
+      expect(tada.travelAllowance, 1600);
+      expect(tada.hotelClaim, 3000);
+      expect(tada.totalClaim, 7414);
+
+      final tadaPdf = await PayslipPdfService.buildTaDaBillPdf(
+        profile: userProfile,
+        distanceKm: 200,
+        haltDays: 3,
+        isCityCorp: true,
+        daRate: tada.dailyAllowanceRate,
+        totalDa: tada.totalDailyAllowance,
+        travelTa: tada.travelAllowance,
+        hotelClaim: tada.hotelClaim,
+        totalClaim: tada.totalClaim,
+      );
+      expect(String.fromCharCodes(tadaPdf.take(4)), '%PDF');
+    });
   });
 }

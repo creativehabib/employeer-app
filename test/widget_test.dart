@@ -74,6 +74,16 @@ void main() {
       await tester.tap(find.byIcon(Icons.auto_awesome_mosaic_outlined));
       await tester.pumpAndSettle();
       expect(find.text('Tools & Reminders'), findsOneWidget);
+      expect(find.text('Arrear Calc'), findsOneWidget);
+      expect(find.text('Bonus Tracker'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Document Vault'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Govt Holidays'), findsOneWidget);
+      expect(find.text('TA/DA Tour Bill'), findsOneWidget);
+      expect(find.text('Document Vault'), findsOneWidget);
 
       // Log out and sign in as Demo Admin
       await tester.tap(find.byIcon(Icons.logout_rounded));

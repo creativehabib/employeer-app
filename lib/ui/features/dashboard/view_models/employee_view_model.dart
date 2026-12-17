@@ -298,4 +298,26 @@ class EmployeeViewModel extends ChangeNotifier {
     await _repository.saveCustomReminders(_profile.id, _customReminders);
     notifyListeners();
   }
+
+  Map<String, dynamic> getServiceMeta(String section) =>
+      _repository.getLocalMeta(_profile.id, section);
+
+  Future<void> saveServiceMeta(
+    String section,
+    Map<String, dynamic> data,
+  ) async {
+    await _repository.saveLocalMeta(_profile.id, section, data);
+    notifyListeners();
+  }
+
+  List<Map<String, dynamic>> getServiceMetaList(String section) =>
+      _repository.getLocalMetaList(_profile.id, section);
+
+  Future<void> saveServiceMetaList(
+    String section,
+    List<Map<String, dynamic>> list,
+  ) async {
+    await _repository.saveLocalMetaList(_profile.id, section, list);
+    notifyListeners();
+  }
 }

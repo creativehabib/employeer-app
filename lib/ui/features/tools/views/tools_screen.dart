@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:printing/printing.dart';
 import 'package:employeer_app/data/services/bd_payscale_data.dart';
+import 'package:employeer_app/data/services/payslip_pdf_service.dart';
 import 'package:employeer_app/domain/models/deduction_item.dart';
 import 'package:employeer_app/domain/models/employee_profile.dart';
 import 'package:employeer_app/domain/models/leave_record.dart';
@@ -10,6 +12,7 @@ import 'package:employeer_app/ui/core/app_strings.dart';
 import 'package:employeer_app/ui/core/app_theme.dart';
 import 'package:employeer_app/ui/core/bn_formatters.dart';
 import 'package:employeer_app/ui/features/dashboard/view_models/employee_view_model.dart';
+import 'package:employeer_app/ui/features/tools/views/employee_extra_tools.dart';
 
 class ToolsScreen extends StatefulWidget {
   const ToolsScreen({
@@ -850,6 +853,303 @@ ${p.organizationName}''';
     );
   }
 
+  void _openArrearCalculator() {
+    final lang = widget.languageController;
+    final bn = lang.isBn;
+    final profile = widget.viewModel.profile;
+    final defaultDrawn =
+        (profile.pre2026Basic != null && profile.pre2026Basic! > 0)
+            ? profile.pre2026Basic!
+            : profile.basicSalary;
+    final drawnBasicCtrl = TextEditingController(
+      text: defaultDrawn.toStringAsFixed(0),
+    );
+    var fromMonth = DateTime(2026, 7, 1);
+    var toMonth = DateTime(DateTime.now().year, DateTime.now().month, 1);
+    if (toMonth.isBefore(fromMonth)) {
+      toMonth = DateTime(2026, 12, 1);
+    }
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setModalState) {
+          final drawn = double.tryParse(drawnBasicCtrl.text.trim()) ?? defaultDrawn;
+          final report = ServiceCalculator.calculateArrearReport(
+            profile: profile,
+            fromMonth: fromMonth,
+            toMonth: toMonth,
+            drawnBasicSalary: drawn,
+          );
+          final primary = Theme.of(context).colorScheme.primary;
+
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              4,
+              20,
+              MediaQuery.of(context).viewInsets.bottom + 20,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    lang.tr(
+                      'Arrear Salary Calculator & Report',
+                      'বকেয়া বেতন (Arrear) ক্যালকুলেটর ও রিপোর্ট',
+                    ),
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          icon: const Icon(Icons.date_range_rounded, size: 17),
+                          label: Text(
+                            '${lang.tr('From', 'শুরু')}: ${BnFormatters.monthYear(fromMonth, isBn: bn)}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          onPressed: () async {
+                            final picked = await showDatePicker(
+                              context: context,
+                              initialDate: fromMonth,
+                              firstDate: DateTime(2020),
+                              lastDate: DateTime(2035),
+                            );
+                            if (picked != null) {
+                              setModalState(() {
+                                fromMonth = DateTime(picked.year, picked.month, 1);
+                              });
+                            }
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          icon: const Icon(Icons.event_rounded, size: 17),
+                          label: Text(
+                            '${lang.tr('To', 'শেষ')}: ${BnFormatters.monthYear(toMonth, isBn: bn)}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          onPressed: () async {
+                            final picked = await showDatePicker(
+                              context: context,
+                              initialDate: toMonth,
+                              firstDate: DateTime(2020),
+                              lastDate: DateTime(2035),
+                            );
+                            if (picked != null) {
+                              setModalState(() {
+                                toMonth = DateTime(picked.year, picked.month, 1);
+                              });
+                            }
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: drawnBasicCtrl,
+                    keyboardType: TextInputType.number,
+                    onChanged: (_) => setModalState(() {}),
+                    decoration: InputDecoration(
+                      labelText: lang.tr(
+                        'Already Drawn Basic Salary (৳)',
+                        'পূর্বের উত্তোলিত মূল বেতন (৳)',
+                      ),
+                      prefixIcon: const Icon(Icons.payments_outlined),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Card(
+                    color: primary.withValues(alpha: 0.08),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(lang.tr('Months Count:', 'মোট মাস:')),
+                              Text(
+                                BnFormatters.number(report.rows.length, isBn: bn),
+                                style: const TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(lang.tr('Basic Salary Arrear:', 'মূল বেতন বকেয়া:')),
+                              Text(
+                                BnFormatters.taka(report.totalBasicArrear, isBn: bn),
+                                style: const TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                            ],
+                          ),
+                          if (report.totalAllowanceArrear > 0) ...[
+                            const SizedBox(height: 6),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(lang.tr('Allowances Arrear:', 'ভাতা পার্থক্য বকেয়া:')),
+                                Text(
+                                  BnFormatters.taka(report.totalAllowanceArrear, isBn: bn),
+                                  style: const TextStyle(fontWeight: FontWeight.bold),
+                                ),
+                              ],
+                            ),
+                          ],
+                          const Divider(height: 16),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                lang.tr('Net Payable Arrear:', 'মোট প্রাপ্য বকেয়া:'),
+                                style: const TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                              Text(
+                                BnFormatters.taka(report.totalArrear, isBn: bn),
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 17,
+                                  color: primary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (report.rows.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      constraints: const BoxConstraints(maxHeight: 190),
+                      decoration: BoxDecoration(
+                        border: Border.all(
+                          color: Theme.of(context).dividerColor.withValues(alpha: 0.4),
+                        ),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: report.rows.length,
+                        separatorBuilder: (_, _) => const Divider(height: 1),
+                        itemBuilder: (context, idx) {
+                          final r = report.rows[idx];
+                          return ListTile(
+                            dense: true,
+                            title: Text(
+                              BnFormatters.monthYear(r.month, isBn: bn),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 13,
+                              ),
+                            ),
+                            subtitle: Text(
+                              '${BnFormatters.taka(r.dueBasic, isBn: bn)} − ${BnFormatters.taka(r.drawnBasic, isBn: bn)}',
+                              style: const TextStyle(fontSize: 11.5),
+                            ),
+                            trailing: Text(
+                              '+${BnFormatters.taka(r.monthArrear, isBn: bn)}',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: primary,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          icon: const Icon(Icons.copy_rounded),
+                          label: Text(lang.tr('Copy', 'কপি করুন')),
+                          onPressed: report.rows.isEmpty
+                              ? null
+                              : () {
+                                  final buf = StringBuffer()
+                                    ..writeln(lang.tr('Arrear Salary Report', 'বকেয়া বেতন রিপোর্ট'))
+                                    ..writeln('${BnFormatters.monthYear(fromMonth, isBn: bn)} - ${BnFormatters.monthYear(toMonth, isBn: bn)}');
+                                  for (final r in report.rows) {
+                                    buf.writeln('${BnFormatters.monthYear(r.month, isBn: bn)}: +${BnFormatters.taka(r.monthArrear, isBn: bn)}');
+                                  }
+                                  buf.writeln('${lang.tr('Total', 'সর্বমোট')}: ${BnFormatters.taka(report.totalArrear, isBn: bn)}');
+                                  Clipboard.setData(ClipboardData(text: buf.toString()));
+                                  Navigator.pop(context);
+                                  ScaffoldMessenger.of(this.context).showSnackBar(
+                                    SnackBar(
+                                      behavior: SnackBarBehavior.floating,
+                                      content: Text(
+                                        lang.tr('Arrear report copied', 'বকেয়া রিপোর্ট কপি হয়েছে'),
+                                      ),
+                                    ),
+                                  );
+                                },
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        flex: 2,
+                        child: FilledButton.icon(
+                          icon: const Icon(Icons.picture_as_pdf_rounded),
+                          label: Text(lang.tr('Arrear Report (PDF)', 'বকেয়া রিপোর্ট (PDF)')),
+                          onPressed: report.rows.isEmpty
+                              ? null
+                              : () async {
+                                  final messenger = ScaffoldMessenger.of(this.context);
+                                  final bytes = await PayslipPdfService.buildArrearReportPdf(
+                                    profile: profile,
+                                    fromMonth: fromMonth,
+                                    toMonth: toMonth,
+                                    rows: report.rows,
+                                    totalBasicArrear: report.totalBasicArrear,
+                                    totalAllowanceArrear: report.totalAllowanceArrear,
+                                    totalArrear: report.totalArrear,
+                                  );
+                                  await Printing.sharePdf(
+                                    bytes: bytes,
+                                    filename: 'arrear_salary_report.pdf',
+                                  );
+                                  messenger.showSnackBar(
+                                    SnackBar(
+                                      behavior: SnackBarBehavior.floating,
+                                      content: Text(
+                                        lang.tr('Arrear PDF ready', 'বকেয়া পিডিএফ প্রস্তুত'),
+                                      ),
+                                    ),
+                                  );
+                                },
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -915,6 +1215,67 @@ ${p.organizationName}''';
                   subtitle: lang.tr('Annual Estimator', 'বাৎসরিক হিসাব'),
                   color: Colors.teal.shade700,
                   onTap: _openTaxAndGpfEstimator,
+                ),
+                _ToolCard(
+                  icon: Icons.request_quote_rounded,
+                  title: lang.tr('Arrear Calc', 'বকেয়া বেতন'),
+                  subtitle: lang.tr('Due vs Drawn Report', 'বকেয়া হিসাব ও PDF'),
+                  color: Colors.deepOrange.shade600,
+                  onTap: _openArrearCalculator,
+                ),
+                _ToolCard(
+                  icon: Icons.celebration_rounded,
+                  title: lang.tr('Bonus Tracker', 'উৎসব ও বৈশাখী ভাতা'),
+                  subtitle: lang.tr('Eid x2 & Boishakhi', '২ উৎসব + ২০% বৈশাখী'),
+                  color: Colors.pink.shade600,
+                  onTap: () => openFestivalBonusSheet(
+                    context: context,
+                    viewModel: widget.viewModel,
+                    lang: lang,
+                  ),
+                ),
+                _ToolCard(
+                  icon: Icons.work_history_rounded,
+                  title: lang.tr('Career & TIN', 'সার্ভিস হিস্ট্রি ও TIN'),
+                  subtitle: lang.tr('Timeline & Bank EFT', 'প্রমোশন, TIN ও ব্যাংক'),
+                  color: Colors.indigo.shade600,
+                  onTap: () => openCareerAndTinSheet(
+                    context: context,
+                    viewModel: widget.viewModel,
+                    lang: lang,
+                  ),
+                ),
+                _ToolCard(
+                  icon: Icons.calendar_month_rounded,
+                  title: lang.tr('Govt Holidays', 'সরকারি ছুটি ২০২৬-২৭'),
+                  subtitle: lang.tr('Long Weekend Finder', 'সাধারণ ও নির্বাহী ছুটি'),
+                  color: Colors.green.shade700,
+                  onTap: () => openGovtHolidaySheet(
+                    context: context,
+                    lang: lang,
+                  ),
+                ),
+                _ToolCard(
+                  icon: Icons.flight_takeoff_rounded,
+                  title: lang.tr('TA/DA Tour Bill', 'টিএ/ডিএ ভ্রমণ বিল'),
+                  subtitle: lang.tr('Grade Rate & PDF', 'গ্রেডভিত্তিক বিল ও PDF'),
+                  color: Colors.cyan.shade700,
+                  onTap: () => openTaDaCalculatorSheet(
+                    context: context,
+                    viewModel: widget.viewModel,
+                    lang: lang,
+                  ),
+                ),
+                _ToolCard(
+                  icon: Icons.folder_shared_rounded,
+                  title: lang.tr('Document Vault', 'ডকুমেন্ট ভল্ট'),
+                  subtitle: lang.tr('NID, TIN & Orders', 'NID, নিয়োগপত্র ও সনদ'),
+                  color: Colors.brown.shade600,
+                  onTap: () => openDocumentVaultSheet(
+                    context: context,
+                    viewModel: widget.viewModel,
+                    lang: lang,
+                  ),
                 ),
               ],
             ),

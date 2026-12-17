@@ -760,6 +760,35 @@ class EmployeeRepository {
     );
   }
 
+  Map<String, dynamic> getLocalMeta(String uid, String section) {
+    final raw = _local.getString('meta_${section}_$uid');
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      return Map<String, dynamic>.from(jsonDecode(raw) as Map);
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> saveLocalMeta(
+    String uid,
+    String section,
+    Map<String, dynamic> data,
+  ) async {
+    await _local.setString('meta_${section}_$uid', jsonEncode(data));
+  }
+
+  List<Map<String, dynamic>> getLocalMetaList(String uid, String section) =>
+      _local.getMapList('list_${section}_$uid');
+
+  Future<void> saveLocalMetaList(
+    String uid,
+    String section,
+    List<Map<String, dynamic>> list,
+  ) async {
+    await _local.setMapList('list_${section}_$uid', list);
+  }
+
   String _mapFirebaseAuthError(FirebaseAuthException e) {
     return switch (e.code) {
       'email-already-in-use' => 'এই ইমেইল দিয়ে আগেই অ্যাকাউন্ট তৈরি করা হয়েছে।',

@@ -625,4 +625,33 @@ class BdPayScaleData {
       allowancesAtPreviousScale: d.isBefore(DateTime(2028, 1, 1)),
     );
   }
+
+  /// Official Bangladesh Public & Executive Order Holidays (2026–2027)
+  /// with categories (`General`, `Executive`, `Religious`).
+  static final List<({
+    DateTime date,
+    String titleEn,
+    String titleBn,
+    String category,
+  })> govtHolidays = [
+    (date: DateTime(2026, 2, 21), titleEn: 'Shaheed Day & Int\'l Mother Language Day', titleBn: 'শহীদ দিবস ও আন্তর্জাতিক মাতৃভাষা দিবস', category: 'General'),
+    (date: DateTime(2026, 3, 21), titleEn: 'Eid-ul-Fitr Holiday', titleBn: 'ঈদুল ফিতর (চাঁদ দেখা সাপেক্ষে)', category: 'Executive'),
+    (date: DateTime(2026, 3, 26), titleEn: 'Independence & National Day', titleBn: 'স্বাধীনতা ও জাতীয় দিবস', category: 'General'),
+    (date: DateTime(2026, 4, 14), titleEn: 'Bengali New Year (Pohela Boishakh)', titleBn: 'বাংলা নববর্ষ (পহেলা বৈশাখ)', category: 'General'),
+    (date: DateTime(2026, 5, 1), titleEn: 'May Day (Labour Day)', titleBn: 'মহান মে দিবস', category: 'General'),
+    (date: DateTime(2026, 5, 28), titleEn: 'Eid-ul-Adha Holiday', titleBn: 'ঈদুল আজহা (চাঁদ দেখা সাপেক্ষে)', category: 'Executive'),
+    (date: DateTime(2026, 8, 5), titleEn: 'July Mass Uprising Day', titleBn: 'জুলাই গণঅভ্যুত্থান দিবস', category: 'General'),
+    (date: DateTime(2026, 10, 21), titleEn: 'Durga Puja (Dashami)', titleBn: 'দুর্গাপূজা (বিজয়া দশমী)', category: 'General'),
+    (date: DateTime(2026, 12, 16), titleEn: 'Victory Day', titleBn: 'মহান বিজয় দিবস', category: 'General'),
+    (date: DateTime(2026, 12, 25), titleEn: 'Christmas Day', titleBn: 'বড়দিন (যিশু খ্রিস্টের জন্মদিন)', category: 'General'),
+    (date: DateTime(2027, 2, 21), titleEn: 'Shaheed Day & Int\'l Mother Language Day', titleBn: 'শহীদ দিবস ও আন্তর্জাতিক মাতৃভাষা দিবস', category: 'General'),
+    (date: DateTime(2027, 3, 10), titleEn: 'Eid-ul-Fitr Holiday', titleBn: 'ঈদুল ফিতর (চাঁদ দেখা সাপেক্ষে)', category: 'Executive'),
+    (date: DateTime(2027, 3, 26), titleEn: 'Independence & National Day', titleBn: 'স্বাধীনতা ও জাতীয় দিবস', category: 'General'),
+    (date: DateTime(2027, 4, 14), titleEn: 'Bengali New Year (Pohela Boishakh)', titleBn: 'বাংলা নববর্ষ (পহেলা বৈশাখ)', category: 'General'),
+    (date: DateTime(2027, 5, 1), titleEn: 'May Day (Labour Day)', titleBn: 'মহান মে দিবস', category: 'General'),
+    (date: DateTime(2027, 5, 17), titleEn: 'Eid-ul-Adha Holiday', titleBn: 'ঈদুল আজহা (চাঁদ দেখা সাপেক্ষে)', category: 'Executive'),
+    (date: DateTime(2027, 8, 5), titleEn: 'July Mass Uprising Day', titleBn: 'জুলাই গণঅভ্যুত্থান দিবস', category: 'General'),
+    (date: DateTime(2027, 12, 16), titleEn: 'Victory Day', titleBn: 'মহান বিজয় দিবস', category: 'General'),
+    (date: DateTime(2027, 12, 25), titleEn: 'Christmas Day', titleBn: 'বড়দিন', category: 'General'),
+  ];
 }

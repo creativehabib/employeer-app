@@ -357,6 +357,215 @@ class PayslipPdfService {
     return doc.save();
   }
 
+  /// Generates an Arrear Salary (বকেয়া বেতন) statement PDF comparing due vs drawn
+  /// salary across each month in [rows].
+  static Future<Uint8List> buildArrearReportPdf({
+    required EmployeeProfile profile,
+    required DateTime fromMonth,
+    required DateTime toMonth,
+    required List<({
+      DateTime month,
+      double dueBasic,
+      double drawnBasic,
+      double basicDiff,
+      double allowanceDiff,
+      double monthArrear,
+    })> rows,
+    required double totalBasicArrear,
+    required double totalAllowanceArrear,
+    required double totalArrear,
+  }) async {
+    final doc = pw.Document();
+    final periodLabel =
+        '${DateFormat('MMM yyyy').format(fromMonth)} - ${DateFormat('MMM yyyy').format(toMonth)}';
+    final generatedOn = DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now());
+
+    doc.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(28),
+        build: (context) => [
+          pw.Container(
+            padding: const pw.EdgeInsets.all(16),
+            decoration: pw.BoxDecoration(
+              color: PdfColor.fromHex('#063B32'),
+              borderRadius: pw.BorderRadius.circular(10),
+            ),
+            child: pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text(
+                      'ARREAR SALARY STATEMENT',
+                      style: pw.TextStyle(
+                        color: PdfColors.white,
+                        fontSize: 16,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
+                    ),
+                    pw.SizedBox(height: 4),
+                    pw.Text(
+                      'Period: $periodLabel (${rows.length} Months)',
+                      style: const pw.TextStyle(
+                        color: PdfColors.amber200,
+                        fontSize: 10.5,
+                      ),
+                    ),
+                  ],
+                ),
+                pw.Text(
+                  'Service Companion',
+                  style: pw.TextStyle(
+                    color: PdfColors.white,
+                    fontSize: 11,
+                    fontWeight: pw.FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          pw.SizedBox(height: 14),
+          pw.Container(
+            padding: const pw.EdgeInsets.all(12),
+            decoration: pw.BoxDecoration(
+              border: pw.Border.all(color: PdfColors.grey300),
+              borderRadius: pw.BorderRadius.circular(8),
+            ),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                _infoRow('Employee Name', _asciiSafe(profile.fullName, fallback: 'Employee')),
+                _infoRow('Designation', _asciiSafe(profile.designation, fallback: 'Staff')),
+                _infoRow('Organization', _asciiSafe(profile.organizationName, fallback: 'Organization')),
+                _infoRow('Pay Grade / Area', 'Grade ${profile.payGrade} | ${profile.postingArea.labelEn}'),
+              ],
+            ),
+          ),
+          pw.SizedBox(height: 14),
+          _tableHeader('Month (Due vs Drawn Basic)', 'Arrear'),
+          for (final r in rows)
+            _tableRow(
+              '${DateFormat('MMM yyyy').format(r.month)} (${_bdt(r.dueBasic)} - ${_bdt(r.drawnBasic)})',
+              _bdt(r.monthArrear),
+            ),
+          pw.SizedBox(height: 10),
+          _tableRow('Total Basic Arrear', _bdt(totalBasicArrear)),
+          if (totalAllowanceArrear > 0)
+            _tableRow('Allowance Differential', _bdt(totalAllowanceArrear)),
+          _summaryRow('NET PAYABLE ARREAR', _bdt(totalArrear), '#D6F5E8'),
+          pw.SizedBox(height: 16),
+          pw.Text(
+            'Generated: $generatedOn',
+            style: const pw.TextStyle(color: PdfColors.grey600, fontSize: 9),
+          ),
+        ],
+      ),
+    );
+
+    return doc.save();
+  }
+
+  /// Generates a Bangladesh Govt Tour TA/DA Claim Bill PDF.
+  static Future<Uint8List> buildTaDaBillPdf({
+    required EmployeeProfile profile,
+    required double distanceKm,
+    required int haltDays,
+    required bool isCityCorp,
+    required double daRate,
+    required double totalDa,
+    required double travelTa,
+    required double hotelClaim,
+    required double totalClaim,
+  }) async {
+    final doc = pw.Document();
+    final generatedOn = DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now());
+
+    doc.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(28),
+        build: (context) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+          children: [
+            pw.Container(
+              padding: const pw.EdgeInsets.all(16),
+              decoration: pw.BoxDecoration(
+                color: PdfColor.fromHex('#063B32'),
+                borderRadius: pw.BorderRadius.circular(10),
+              ),
+              child: pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Text(
+                        'OFFICIAL TOUR TA / DA BILL',
+                        style: pw.TextStyle(
+                          color: PdfColors.white,
+                          fontSize: 16,
+                          fontWeight: pw.FontWeight.bold,
+                        ),
+                      ),
+                      pw.SizedBox(height: 4),
+                      pw.Text(
+                        'Travel & Daily Allowance Summary',
+                        style: const pw.TextStyle(
+                          color: PdfColors.amber200,
+                          fontSize: 10.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                  pw.Text(
+                    'Service Companion',
+                    style: pw.TextStyle(
+                      color: PdfColors.white,
+                      fontSize: 11,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            pw.SizedBox(height: 14),
+            pw.Container(
+              padding: const pw.EdgeInsets.all(12),
+              decoration: pw.BoxDecoration(
+                border: pw.Border.all(color: PdfColors.grey300),
+                borderRadius: pw.BorderRadius.circular(8),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  _infoRow('Employee Name', _asciiSafe(profile.fullName, fallback: 'Employee')),
+                  _infoRow('Designation', _asciiSafe(profile.designation, fallback: 'Staff')),
+                  _infoRow('Organization', _asciiSafe(profile.organizationName, fallback: 'Organization')),
+                  _infoRow('Pay Grade', 'Grade ${profile.payGrade} (${isCityCorp ? 'City Corp' : 'General'})'),
+                ],
+              ),
+            ),
+            pw.SizedBox(height: 14),
+            _tableHeader('Tour Expense Item', 'Amount'),
+            _tableRow('Daily Allowance ($haltDays days x ${_bdt(daRate)})', _bdt(totalDa)),
+            _tableRow('Travel Mileage (${distanceKm.toStringAsFixed(0)} km)', _bdt(travelTa)),
+            _tableRow('Admissible Hotel Accommodation', _bdt(hotelClaim)),
+            _summaryRow('TOTAL CLAIMABLE TA / DA', _bdt(totalClaim), '#D6F5E8'),
+            pw.Spacer(),
+            pw.Text(
+              'Generated: $generatedOn',
+              style: const pw.TextStyle(color: PdfColors.grey600, fontSize: 9),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    return doc.save();
+  }
+
   /// Helvetica only renders Latin/ASCII characters; keeps non-Latin names clean
   /// by stripping unsupported code points or falling back to a readable label.
   static String _asciiSafe(String input, {required String fallback}) {
