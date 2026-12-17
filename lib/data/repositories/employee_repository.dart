@@ -45,6 +45,7 @@ class EmployeeRepository {
 
   bool get isFirebaseReady => _firebaseReady;
   String? lastDirectoryError;
+  String? lastProfileSyncError;
 
   static const _currentUidKey = 'current_uid';
   static const _usersKey = 'local_users_map';
@@ -624,6 +625,18 @@ class EmployeeRepository {
     }
   }
 
+  Future<String?> retryProfileSync(EmployeeProfile profile) async {
+    if (!_firebaseReady || !profile.isEmailVerified) return null;
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      await user.reload();
+      if (FirebaseAuth.instance.currentUser?.emailVerified == true) {
+        await FirebaseAuth.instance.currentUser?.getIdToken(true);
+      }
+    }
+    return _upsertFirestoreProfile(profile);
+  }
+
   Future<String?> _upsertFirestoreProfile(
     EmployeeProfile profile, {
     bool includeAdminFields = false,
@@ -661,13 +674,24 @@ class EmployeeRepository {
       } else {
         await docRef.update(mutableMap);
       }
+      if (!includeAdminFields) {
+        lastProfileSyncError = null;
+      }
       return null;
     } on FirebaseException catch (e) {
-      return e.code == 'permission-denied'
+      final msg = e.code == 'permission-denied'
           ? 'Firestore permission denied. Publish updated firestore.rules.'
           : (e.message ?? e.code);
+      if (!includeAdminFields) {
+        lastProfileSyncError = msg;
+      }
+      return msg;
     } catch (e) {
-      return e.toString();
+      final msg = e.toString();
+      if (!includeAdminFields) {
+        lastProfileSyncError = msg;
+      }
+      return msg;
     }
   }
 

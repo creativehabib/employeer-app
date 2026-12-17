@@ -40,6 +40,7 @@ class EmployeeViewModel extends ChangeNotifier {
   List<EmployeeProfile> get allEmployees => List.unmodifiable(_allEmployees);
   String? _directoryError;
   String? get directoryError => _directoryError ?? _repository.lastDirectoryError;
+  String? get profileSyncError => _repository.lastProfileSyncError;
 
   AppUpdateInfo? _appUpdateInfo;
   AppUpdateInfo? get appUpdateInfo => _appUpdateInfo;
@@ -135,6 +136,12 @@ class EmployeeViewModel extends ChangeNotifier {
       _subscribeAdminDirectory();
     }
     notifyListeners();
+  }
+
+  Future<String?> retryProfileSync() async {
+    final err = await _repository.retryProfileSync(_profile);
+    notifyListeners();
+    return err;
   }
 
   Future<void> toggleEmployeeActive(EmployeeProfile target) async {

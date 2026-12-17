@@ -232,7 +232,49 @@ class _MainShellState extends State<MainShell> {
               ),
             ],
           ),
-          body: IndexedStack(index: safeIndex, children: pages),
+          body: Column(
+            children: [
+              if (_employeeVm.profileSyncError != null)
+                Material(
+                  color: AppTheme.dangerRed.withValues(alpha: 0.1),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.cloud_off_rounded,
+                          color: AppTheme.dangerRed,
+                          size: 18,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '${lang.tr('Cloud sync failed', 'ক্লাউড সিঙ্ক হয়নি')}: ${_employeeVm.profileSyncError}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppTheme.dangerRed,
+                              fontWeight: FontWeight.w500,
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: _employeeVm.retryProfileSync,
+                          child: Text(lang.tr('Retry', 'আবার চেষ্টা')),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              Expanded(
+                child: IndexedStack(index: safeIndex, children: pages),
+              ),
+            ],
+          ),
           bottomNavigationBar: SafeArea(
             top: false,
             child: Padding(
