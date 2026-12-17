@@ -35,6 +35,27 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     return version;
   }
 
+  int _computeAutoBuild({
+    required String newVersion,
+    required String baseVersion,
+    required int anchorBuild,
+  }) {
+    final np = newVersion.trim().split('.').map(int.tryParse).toList();
+    final bp = baseVersion.trim().split('.').map(int.tryParse).toList();
+    if (np.length == 3 &&
+        bp.length == 3 &&
+        np.every((e) => e != null) &&
+        bp.every((e) => e != null)) {
+      final delta = ((np[0]! - bp[0]!) * 100) +
+          ((np[1]! - bp[1]!) * 10) +
+          (np[2]! - bp[2]!);
+      if (delta > 0) {
+        return anchorBuild + delta;
+      }
+    }
+    return anchorBuild + 1;
+  }
+
   Future<void> _showPublishUpdateDialog() async {
     final lang = widget.languageController;
     final bn = lang.isBn;
@@ -42,16 +63,21 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     final formKey = GlobalKey<FormState>();
 
     final baseVersion = current?.latestVersion ?? AppUpdateInfo.currentAppVersion;
-    final verCtrl = TextEditingController(
-      text: current == null ? _bumpPatchVersion(baseVersion) : baseVersion,
-    );
     final baseBuild = current?.latestBuild ?? AppUpdateInfo.currentAppBuild;
-    final nextSuggestedBuild =
-        (baseBuild < AppUpdateInfo.currentAppBuild
-                ? AppUpdateInfo.currentAppBuild + 1
-                : baseBuild + 1)
-            .clamp(2, 999999);
+    final anchorBuild =
+        baseBuild < AppUpdateInfo.currentAppBuild
+            ? AppUpdateInfo.currentAppBuild
+            : baseBuild;
+    final initialVersion =
+        current == null ? _bumpPatchVersion(baseVersion) : baseVersion;
+    final verCtrl = TextEditingController(text: initialVersion);
+    final nextSuggestedBuild = _computeAutoBuild(
+      newVersion: initialVersion,
+      baseVersion: baseVersion,
+      anchorBuild: anchorBuild,
+    ).clamp(2, 999999);
     final buildCtrl = TextEditingController(text: '$nextSuggestedBuild');
+    var autoSyncBuild = true;
     final titleCtrl = TextEditingController(
       text: current?.titleBn ??
           lang.tr('New App Update Available', 'নতুন অ্যাপ আপডেট এসেছে'),
@@ -203,7 +229,15 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                         Expanded(
                           child: TextFormField(
                             controller: verCtrl,
-                            onChanged: (_) => setModalState(() {}),
+                            onChanged: (val) => setModalState(() {
+                              if (autoSyncBuild) {
+                                buildCtrl.text = '${_computeAutoBuild(
+                                  newVersion: val,
+                                  baseVersion: baseVersion,
+                                  anchorBuild: anchorBuild,
+                                )}';
+                              }
+                            }),
                             validator: (v) {
                               if (v == null || v.trim().isEmpty) {
                                 return lang.tr('Required', 'আবশ্যক');
@@ -212,7 +246,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                             },
                             decoration: InputDecoration(
                               labelText: lang.tr('Version', 'ভার্সন'),
-                              hintText: '1.0.2',
+                              hintText: '1.0.3',
                               prefixIcon: const Icon(Icons.new_releases_outlined),
                               suffixIcon: IconButton(
                                 tooltip: lang.tr('Bump version', 'ভার্সন +০.০.১'),
@@ -220,6 +254,13 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                                 onPressed: () => setModalState(() {
                                   verCtrl.text =
                                       _bumpPatchVersion(verCtrl.text.trim());
+                                  if (autoSyncBuild) {
+                                    buildCtrl.text = '${_computeAutoBuild(
+                                      newVersion: verCtrl.text,
+                                      baseVersion: baseVersion,
+                                      anchorBuild: anchorBuild,
+                                    )}';
+                                  }
                                 }),
                               ),
                             ),
@@ -229,6 +270,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                         Expanded(
                           child: TextFormField(
                             controller: buildCtrl,
+                            readOnly: autoSyncBuild,
                             keyboardType: TextInputType.number,
                             onChanged: (_) => setModalState(() {}),
                             validator: (v) {
@@ -239,18 +281,30 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                               return null;
                             },
                             decoration: InputDecoration(
-                              labelText: lang.tr('Build #', 'বিল্ড নম্বর'),
+                              labelText: autoSyncBuild
+                                  ? lang.tr('Build # (Auto)', 'বিল্ড নম্বর (অটো)')
+                                  : lang.tr('Build #', 'বিল্ড নম্বর'),
                               hintText: '$nextSuggestedBuild',
                               prefixIcon:
                                   const Icon(Icons.confirmation_number_outlined),
                               suffixIcon: IconButton(
-                                tooltip: lang.tr('Increment build', 'বিল্ড +১'),
-                                icon: const Icon(Icons.add_circle_outline_rounded),
+                                tooltip: autoSyncBuild
+                                    ? lang.tr('Edit manually', 'ম্যানুয়ালি এডিট')
+                                    : lang.tr('Auto-sync with version', 'অটো সিঙ্ক চালু'),
+                                icon: Icon(
+                                  autoSyncBuild
+                                      ? Icons.auto_mode_rounded
+                                      : Icons.edit_outlined,
+                                ),
                                 onPressed: () => setModalState(() {
-                                  final curr =
-                                      int.tryParse(buildCtrl.text.trim()) ??
-                                          AppUpdateInfo.currentAppBuild;
-                                  buildCtrl.text = '${curr + 1}';
+                                  autoSyncBuild = !autoSyncBuild;
+                                  if (autoSyncBuild) {
+                                    buildCtrl.text = '${_computeAutoBuild(
+                                      newVersion: verCtrl.text,
+                                      baseVersion: baseVersion,
+                                      anchorBuild: anchorBuild,
+                                    )}';
+                                  }
                                 }),
                               ),
                             ),

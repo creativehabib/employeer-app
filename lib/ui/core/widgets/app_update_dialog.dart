@@ -113,128 +113,362 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
   Widget build(BuildContext context) {
     final lang = widget.lang;
     final info = widget.info;
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isForce = info.isForceUpdate;
+    final headerColors = isForce
+        ? const [Color(0xFF991B1B), Color(0xFFD97706)]
+        : const [Color(0xFF063B32), Color(0xFF0F766E)];
+    final accentColor = isForce ? AppTheme.dangerRed : AppTheme.primaryEmerald;
+
     return PopScope(
       canPop: !widget.enforceLock && !_busy,
-      child: AlertDialog(
-        icon: Icon(
-          info.isForceUpdate
-              ? Icons.warning_amber_rounded
-              : Icons.system_update_rounded,
-          color: info.isForceUpdate ? AppTheme.dangerRed : AppTheme.accentGold,
-          size: 38,
-        ),
-        title: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+      child: Dialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Flexible(child: Text(info.titleBn, textAlign: TextAlign.center)),
-          ],
-        ),
-        content: ValueListenableBuilder<double?>(
-          valueListenable: AppUpdateService.downloadProgress,
-          builder: (context, progress, _) {
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      '${lang.tr('Current', 'বর্তমান')}: v${AppUpdateInfo.currentAppVersion} → ${lang.tr('Latest', 'নতুন')}: v${info.latestVersion}',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+            Container(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: headerColors,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(16),
                     ),
-                    if (info.isForceUpdate)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppTheme.dangerRed.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          lang.tr('Mandatory', 'বাধ্যতামূলক'),
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: AppTheme.dangerRed,
+                    child: Icon(
+                      isForce
+                          ? Icons.security_update_warning_rounded
+                          : Icons.rocket_launch_rounded,
+                      color: Colors.white,
+                      size: 30,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            isForce
+                                ? lang.tr('MANDATORY UPDATE', 'বাধ্যতামূলক আপডেট')
+                                : lang.tr('NEW VERSION AVAILABLE', 'নতুন আপডেট উপলব্ধ'),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.4,
+                            ),
                           ),
                         ),
-                      ),
-                  ],
-                ),
-                if (info.releaseNotesBn.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  Text(info.releaseNotesBn),
-                ],
-                if (widget.isAdminPreview && info.isForceUpdate) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    lang.tr(
-                      'Admin preview: normal users cannot dismiss this dialog.',
-                      'অ্যাডমিন প্রিভিউ: সাধারণ ইউজাররা এই বাধ্যতামূলক আপডেট এড়িয়ে যেতে পারবেন না।',
-                    ),
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      color: AppTheme.dangerRed,
+                        const SizedBox(height: 6),
+                        Text(
+                          info.titleBn,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 17.5,
+                            fontWeight: FontWeight.w800,
+                            height: 1.25,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
-                if (_busy) ...[
-                  const SizedBox(height: 14),
-                  LinearProgressIndicator(value: progress),
-                  const SizedBox(height: 6),
-                  Text(
-                    progress != null
-                        ? '${lang.tr('Downloading APK...', 'APK ডাউনলোড হচ্ছে...')} ${(progress * 100).round()}%'
-                        : lang.tr('Downloading APK...', 'APK ডাউনলোড হচ্ছে...'),
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                ],
-                if (_statusMessage != null) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    _statusMessage!,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppTheme.dangerRed,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ],
-            );
-          },
-        ),
-        actions: [
-          if (!widget.enforceLock && !_busy)
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(
-                widget.isAdminPreview && info.isForceUpdate
-                    ? lang.tr('Close Preview', 'প্রিভিউ বন্ধ')
-                    : lang.tr('Later', 'পরে'),
               ),
             ),
-          FilledButton.icon(
-            onPressed: _busy ? null : _handleUpdate,
-            icon: _busy
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.download_rounded),
-            label: Text(
-              _busy
-                  ? lang.tr('Updating...', 'আপডেট হচ্ছে...')
-                  : lang.tr('Update Now', 'আপডেট করুন'),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+                child: ValueListenableBuilder<double?>(
+                  valueListenable: AppUpdateService.downloadProgress,
+                  builder: (context, progress, _) {
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            color: accentColor.withValues(
+                              alpha: isDark ? 0.14 : 0.07,
+                            ),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: accentColor.withValues(alpha: 0.25),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      lang.tr('Current', 'বর্তমান'),
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: cs.onSurface.withValues(alpha: 0.6),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'v${AppUpdateInfo.currentAppVersion}',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 15,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.all(6),
+                                decoration: BoxDecoration(
+                                  color: accentColor.withValues(alpha: 0.14),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  Icons.arrow_forward_rounded,
+                                  size: 16,
+                                  color: accentColor,
+                                ),
+                              ),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Text(
+                                      lang.tr('Latest', 'নতুন ভার্সন'),
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: cs.onSurface.withValues(alpha: 0.6),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'v${info.latestVersion} (#${info.latestBuild})',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 15,
+                                        color: accentColor,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (info.releaseNotesBn.isNotEmpty) ...[
+                          const SizedBox(height: 14),
+                          Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: cs.surfaceContainerHighest.withValues(
+                                alpha: isDark ? 0.35 : 0.55,
+                              ),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Icon(
+                                      Icons.auto_awesome_rounded,
+                                      size: 15,
+                                      color: accentColor,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      lang.tr("What's New", 'নতুন যা যুক্ত হয়েছে'),
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: accentColor,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  info.releaseNotesBn,
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        if (widget.isAdminPreview && info.isForceUpdate) ...[
+                          const SizedBox(height: 10),
+                          Text(
+                            lang.tr(
+                              'Admin preview: normal users cannot dismiss this dialog.',
+                              'অ্যাডমিন প্রিভিউ: সাধারণ ইউজাররা এই বাধ্যতামূলক আপডেট এড়িয়ে যেতে পারবেন না।',
+                            ),
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: AppTheme.dangerRed,
+                            ),
+                          ),
+                        ],
+                        if (_busy) ...[
+                          const SizedBox(height: 14),
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: accentColor.withValues(alpha: 0.08),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      lang.tr(
+                                        'Downloading APK...',
+                                        'APK ডাউনলোড হচ্ছে...',
+                                      ),
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    if (progress != null)
+                                      Text(
+                                        '${(progress * 100).round()}%',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: accentColor,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: LinearProgressIndicator(
+                                    value: progress,
+                                    minHeight: 7,
+                                    color: accentColor,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        if (_statusMessage != null) ...[
+                          const SizedBox(height: 12),
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: AppTheme.dangerRed.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: AppTheme.dangerRed.withValues(alpha: 0.3),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.error_outline_rounded,
+                                  size: 18,
+                                  color: AppTheme.dangerRed,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    _statusMessage!,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: AppTheme.dangerRed,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 18),
+                        Row(
+                          children: [
+                            if (!widget.enforceLock && !_busy) ...[
+                              Expanded(
+                                child: OutlinedButton(
+                                  onPressed: () => Navigator.pop(context),
+                                  child: Text(
+                                    widget.isAdminPreview && info.isForceUpdate
+                                        ? lang.tr('Close Preview', 'প্রিভিউ বন্ধ')
+                                        : lang.tr('Later', 'পরে'),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                            ],
+                            Expanded(
+                              flex: 2,
+                              child: FilledButton.icon(
+                                onPressed: _busy ? null : _handleUpdate,
+                                icon: _busy
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : const Icon(Icons.download_rounded),
+                                label: Text(
+                                  _busy
+                                      ? lang.tr('Downloading...', 'ডাউনলোড হচ্ছে...')
+                                      : lang.tr('Update Now', 'এখনই আপডেট করুন'),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -89,12 +89,36 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Admin Control Panel'), findsOneWidget);
 
-      // Open upgraded Publish App Update sheet and verify polished form controls
+      // Open upgraded Publish App Update sheet and verify polished form + Auto Build sync
       await tester.tap(find.text('Publish'));
       await tester.pumpAndSettle();
       expect(find.text('Publish App Update'), findsOneWidget);
+      expect(find.text('Build # (Auto)'), findsOneWidget);
+      expect(find.text('3004'), findsWidgets);
+      await tester.tap(find.byIcon(Icons.add_circle_outline_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text('1.0.4'), findsWidgets);
+      expect(find.text('3005'), findsWidgets);
       expect(find.text('Use GitHub Release URL Template'), findsOneWidget);
       expect(find.text('Publish Update'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Publish Update'),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.ensureVisible(find.text('Publish Update'));
+      await tester.tap(find.text('Publish Update'));
+      await tester.pumpAndSettle();
+
+      // Verify upgraded AppUpdateDialog modal via Settings update banner
+      await tester.tap(find.byIcon(Icons.tune_rounded));
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView).last, const Offset(0, -300));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('New App Update Available'));
+      await tester.pumpAndSettle();
+      expect(find.text('NEW VERSION AVAILABLE'), findsOneWidget);
+      expect(find.text('Update Now'), findsOneWidget);
     },
   );
 }

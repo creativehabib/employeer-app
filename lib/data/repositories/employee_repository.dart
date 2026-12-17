@@ -409,14 +409,19 @@ class EmployeeRepository {
   }
 
   /// Fetches latest app update configuration from Firestore `/app_config/version`
-  /// with local cache fallback.
+  /// (server-first to avoid stale cache) with local cache fallback.
   Future<AppUpdateInfo?> fetchAppUpdateInfo() async {
     if (_firebaseReady) {
       try {
-        final doc = await FirebaseFirestore.instance
+        final ref = FirebaseFirestore.instance
             .collection('app_config')
-            .doc('version')
-            .get();
+            .doc('version');
+        DocumentSnapshot<Map<String, dynamic>> doc;
+        try {
+          doc = await ref.get(const GetOptions(source: Source.server));
+        } catch (_) {
+          doc = await ref.get();
+        }
         if (doc.exists && doc.data() != null) {
           final info = AppUpdateInfo.fromMap(doc.data()!);
           await _local.setString(_appUpdateKey, info.toJson());

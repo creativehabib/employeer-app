@@ -11,8 +11,8 @@ class AppUpdateInfo {
     this.updatedAt,
   });
 
-  static String currentAppVersion = '1.0.1';
-  static int currentAppBuild = 3002;
+  static String currentAppVersion = '1.0.2';
+  static int currentAppBuild = 3003;
 
   static void setInstalledVersion(String version, int build) {
     if (version.trim().isNotEmpty) {
