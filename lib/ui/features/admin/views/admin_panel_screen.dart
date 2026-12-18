@@ -7,6 +7,7 @@ import 'package:employeer_app/ui/core/app_strings.dart';
 import 'package:employeer_app/ui/core/app_theme.dart';
 import 'package:employeer_app/ui/core/bn_formatters.dart';
 import 'package:employeer_app/ui/core/widgets/profile_avatar.dart';
+import 'package:employeer_app/ui/core/widgets/shared_ui.dart';
 import 'package:employeer_app/ui/features/dashboard/view_models/employee_view_model.dart';
 
 class AdminPanelScreen extends StatefulWidget {
@@ -46,7 +47,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
         bp.length == 3 &&
         np.every((e) => e != null) &&
         bp.every((e) => e != null)) {
-      final delta = ((np[0]! - bp[0]!) * 100) +
+      final delta =
+          ((np[0]! - bp[0]!) * 100) +
           ((np[1]! - bp[1]!) * 10) +
           (np[2]! - bp[2]!);
       if (delta > 0) {
@@ -62,14 +64,15 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     final current = widget.viewModel.appUpdateInfo;
     final formKey = GlobalKey<FormState>();
 
-    final baseVersion = current?.latestVersion ?? AppUpdateInfo.currentAppVersion;
+    final baseVersion =
+        current?.latestVersion ?? AppUpdateInfo.currentAppVersion;
     final baseBuild = current?.latestBuild ?? AppUpdateInfo.currentAppBuild;
-    final anchorBuild =
-        baseBuild < AppUpdateInfo.currentAppBuild
-            ? AppUpdateInfo.currentAppBuild
-            : baseBuild;
-    final initialVersion =
-        current == null ? _bumpPatchVersion(baseVersion) : baseVersion;
+    final anchorBuild = baseBuild < AppUpdateInfo.currentAppBuild
+        ? AppUpdateInfo.currentAppBuild
+        : baseBuild;
+    final initialVersion = current == null
+        ? _bumpPatchVersion(baseVersion)
+        : baseVersion;
     final verCtrl = TextEditingController(text: initialVersion);
     final nextSuggestedBuild = _computeAutoBuild(
       newVersion: initialVersion,
@@ -79,19 +82,19 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     final buildCtrl = TextEditingController(text: '$nextSuggestedBuild');
     var autoSyncBuild = true;
     final titleCtrl = TextEditingController(
-      text: current?.titleBn ??
+      text:
+          current?.titleBn ??
           lang.tr('New App Update Available', 'নতুন অ্যাপ আপডেট এসেছে'),
     );
     final notesCtrl = TextEditingController(
-      text: current?.releaseNotesBn ??
+      text:
+          current?.releaseNotesBn ??
           lang.tr(
             'Performance improvements & new tools added.',
             'নতুন ফিচার ও পারফরম্যান্স উন্নতি যুক্ত করা হয়েছে।',
           ),
     );
-    final urlCtrl = TextEditingController(
-      text: current?.updateUrl ?? '',
-    );
+    final urlCtrl = TextEditingController(text: current?.updateUrl ?? '');
     var isForce = true;
 
     final published = await showModalBottomSheet<AppUpdateInfo>(
@@ -153,9 +156,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                                   'Publish App Update',
                                   'অ্যাপ আপডেট প্রকাশ করুন',
                                 ),
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleLarge
+                                style: Theme.of(context).textTheme.titleLarge
                                     ?.copyWith(fontWeight: FontWeight.w800),
                               ),
                               Text(
@@ -226,11 +227,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                             controller: verCtrl,
                             onChanged: (val) => setModalState(() {
                               if (autoSyncBuild) {
-                                buildCtrl.text = '${_computeAutoBuild(
-                                  newVersion: val,
-                                  baseVersion: baseVersion,
-                                  anchorBuild: anchorBuild,
-                                )}';
+                                buildCtrl.text =
+                                    '${_computeAutoBuild(newVersion: val, baseVersion: baseVersion, anchorBuild: anchorBuild)}';
                               }
                             }),
                             validator: (v) {
@@ -242,19 +240,24 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                             decoration: InputDecoration(
                               labelText: lang.tr('Version', 'ভার্সন'),
                               hintText: '1.0.3',
-                              prefixIcon: const Icon(Icons.new_releases_outlined),
+                              prefixIcon: const Icon(
+                                Icons.new_releases_outlined,
+                              ),
                               suffixIcon: IconButton(
-                                tooltip: lang.tr('Bump version', 'ভার্সন +০.০.১'),
-                                icon: const Icon(Icons.add_circle_outline_rounded),
+                                tooltip: lang.tr(
+                                  'Bump version',
+                                  'ভার্সন +০.০.১',
+                                ),
+                                icon: const Icon(
+                                  Icons.add_circle_outline_rounded,
+                                ),
                                 onPressed: () => setModalState(() {
-                                  verCtrl.text =
-                                      _bumpPatchVersion(verCtrl.text.trim());
+                                  verCtrl.text = _bumpPatchVersion(
+                                    verCtrl.text.trim(),
+                                  );
                                   if (autoSyncBuild) {
-                                    buildCtrl.text = '${_computeAutoBuild(
-                                      newVersion: verCtrl.text,
-                                      baseVersion: baseVersion,
-                                      anchorBuild: anchorBuild,
-                                    )}';
+                                    buildCtrl.text =
+                                        '${_computeAutoBuild(newVersion: verCtrl.text, baseVersion: baseVersion, anchorBuild: anchorBuild)}';
                                   }
                                 }),
                               ),
@@ -277,15 +280,25 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                             },
                             decoration: InputDecoration(
                               labelText: autoSyncBuild
-                                  ? lang.tr('Build # (Auto)', 'বিল্ড নম্বর (অটো)')
+                                  ? lang.tr(
+                                      'Build # (Auto)',
+                                      'বিল্ড নম্বর (অটো)',
+                                    )
                                   : lang.tr('Build #', 'বিল্ড নম্বর'),
                               hintText: '$nextSuggestedBuild',
-                              prefixIcon:
-                                  const Icon(Icons.confirmation_number_outlined),
+                              prefixIcon: const Icon(
+                                Icons.confirmation_number_outlined,
+                              ),
                               suffixIcon: IconButton(
                                 tooltip: autoSyncBuild
-                                    ? lang.tr('Edit manually', 'ম্যানুয়ালি এডিট')
-                                    : lang.tr('Auto-sync with version', 'অটো সিঙ্ক চালু'),
+                                    ? lang.tr(
+                                        'Edit manually',
+                                        'ম্যানুয়ালি এডিট',
+                                      )
+                                    : lang.tr(
+                                        'Auto-sync with version',
+                                        'অটো সিঙ্ক চালু',
+                                      ),
                                 icon: Icon(
                                   autoSyncBuild
                                       ? Icons.auto_mode_rounded
@@ -294,11 +307,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                                 onPressed: () => setModalState(() {
                                   autoSyncBuild = !autoSyncBuild;
                                   if (autoSyncBuild) {
-                                    buildCtrl.text = '${_computeAutoBuild(
-                                      newVersion: verCtrl.text,
-                                      baseVersion: baseVersion,
-                                      anchorBuild: anchorBuild,
-                                    )}';
+                                    buildCtrl.text =
+                                        '${_computeAutoBuild(newVersion: verCtrl.text, baseVersion: baseVersion, anchorBuild: anchorBuild)}';
                                   }
                                 }),
                               ),
@@ -321,8 +331,13 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                         return null;
                       },
                       decoration: InputDecoration(
-                        labelText: lang.tr('Notification Title', 'নোটিফিকেশন শিরোনাম'),
-                        prefixIcon: const Icon(Icons.notifications_active_outlined),
+                        labelText: lang.tr(
+                          'Notification Title',
+                          'নোটিফিকেশন শিরোনাম',
+                        ),
+                        prefixIcon: const Icon(
+                          Icons.notifications_active_outlined,
+                        ),
                         suffixIcon: titleCtrl.text.isEmpty
                             ? null
                             : IconButton(
@@ -337,7 +352,10 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                       maxLines: 3,
                       minLines: 2,
                       decoration: InputDecoration(
-                        labelText: lang.tr('Release Notes / Changelog', 'আপডেট বিবরণ / পরিবর্তনের তালিকা'),
+                        labelText: lang.tr(
+                          'Release Notes / Changelog',
+                          'আপডেট বিবরণ / পরিবর্তনের তালিকা',
+                        ),
                         alignLabelWithHint: true,
                         prefixIcon: const Padding(
                           padding: EdgeInsets.only(bottom: 24),
@@ -363,7 +381,10 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                         return null;
                       },
                       decoration: InputDecoration(
-                        labelText: lang.tr('Direct APK Download URL', 'ডিরেক্ট APK ডাউনলোড লিংক'),
+                        labelText: lang.tr(
+                          'Direct APK Download URL',
+                          'ডিরেক্ট APK ডাউনলোড লিংক',
+                        ),
                         hintText:
                             'https://github.com/.../releases/download/v.../app-release.apk',
                         prefixIcon: const Icon(Icons.link_rounded),
@@ -384,7 +405,10 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                     Align(
                       alignment: Alignment.centerLeft,
                       child: ActionChip(
-                        avatar: const Icon(Icons.auto_fix_high_rounded, size: 16),
+                        avatar: const Icon(
+                          Icons.auto_fix_high_rounded,
+                          size: 16,
+                        ),
                         label: Text(
                           lang.tr(
                             'Use GitHub Release URL Template',
@@ -405,17 +429,17 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                     ),
                     const SizedBox(height: 10),
                     Material(
-                      color: (isForce
-                              ? AppTheme.dangerRed
-                              : cs.surfaceContainerHighest)
-                          .withValues(alpha: isForce ? 0.08 : 0.45),
+                      color:
+                          (isForce
+                                  ? AppTheme.dangerRed
+                                  : cs.surfaceContainerHighest)
+                              .withValues(alpha: isForce ? 0.08 : 0.45),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
                         side: BorderSide(
-                          color: (isForce
-                                  ? AppTheme.dangerRed
-                                  : cs.outlineVariant)
-                              .withValues(alpha: isForce ? 0.35 : 0.6),
+                          color:
+                              (isForce ? AppTheme.dangerRed : cs.outlineVariant)
+                                  .withValues(alpha: isForce ? 0.35 : 0.6),
                         ),
                       ),
                       clipBehavior: Clip.antiAlias,
@@ -428,7 +452,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                           isForce
                               ? Icons.lock_clock_rounded
                               : Icons.notifications_none_rounded,
-                          color: isForce ? AppTheme.dangerRed : cs.onSurfaceVariant,
+                          color: isForce
+                              ? AppTheme.dangerRed
+                              : cs.onSurfaceVariant,
                         ),
                         value: isForce,
                         title: Text(
@@ -469,13 +495,14 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                               overflow: TextOverflow.ellipsis,
                             ),
                             onPressed: () {
-                              if (!(formKey.currentState?.validate() ?? false)) {
+                              if (!(formKey.currentState?.validate() ??
+                                  false)) {
                                 return;
                               }
                               final version = verCtrl.text.trim();
                               final build =
                                   int.tryParse(buildCtrl.text.trim()) ??
-                                      nextSuggestedBuild;
+                                  nextSuggestedBuild;
                               Navigator.pop(
                                 context,
                                 AppUpdateInfo(
@@ -540,7 +567,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
           final matchesOrg =
               _orgFilter == null || e.organizationType == _orgFilter;
           final q = _searchQuery.trim().toLowerCase();
-          final matchesQuery = q.isEmpty ||
+          final matchesQuery =
+              q.isEmpty ||
               e.fullName.toLowerCase().contains(q) ||
               e.email.toLowerCase().contains(q) ||
               e.organizationName.toLowerCase().contains(q) ||
@@ -554,54 +582,51 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
           0,
           (sum, e) => sum + e.basicSalary,
         );
+        final tokens = context.tokens;
 
         return RefreshIndicator(
           onRefresh: widget.viewModel.refreshAdminDirectory,
           child: ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    lang.tr('Admin Control Panel', 'অ্যাডমিন কন্ট্রোল প্যানেল'),
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                  ),
-                  IconButton(
-                    tooltip: lang.tr('Refresh', 'রিফ্রেশ'),
-                    onPressed: widget.viewModel.refreshAdminDirectory,
-                    icon: const Icon(Icons.refresh_rounded),
-                  ),
-                ],
+              AppSectionHeader(
+                title: lang.tr(
+                  'Admin Control Panel',
+                  'অ্যাডমিন কন্ট্রোল প্যানেল',
+                ),
+                icon: Icons.admin_panel_settings_outlined,
+                trailing: IconButton.filledTonal(
+                  tooltip: lang.tr('Refresh', 'রিফ্রেশ'),
+                  onPressed: widget.viewModel.refreshAdminDirectory,
+                  icon: const Icon(Icons.refresh_rounded, size: 20),
+                ),
               ),
               const SizedBox(height: 12),
               if (widget.viewModel.directoryError != null) ...[
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: AppTheme.dangerRed.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(12),
+                    color: tokens.errorSoft,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                     border: Border.all(
-                      color: AppTheme.dangerRed.withValues(alpha: 0.35),
+                      color: tokens.error.withValues(alpha: 0.35),
                     ),
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.warning_amber_rounded,
-                        color: AppTheme.dangerRed,
+                        color: tokens.error,
                         size: 20,
                       ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
                           widget.viewModel.directoryError!,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12.5,
-                            color: AppTheme.dangerRed,
+                            color: tokens.error,
                             fontWeight: FontWeight.w500,
                           ),
                         ),
@@ -617,17 +642,17 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                     vertical: 9,
                   ),
                   decoration: BoxDecoration(
-                    color: AppTheme.infoBlue.withValues(alpha: 0.07),
-                    borderRadius: BorderRadius.circular(10),
+                    color: tokens.softTint,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                     border: Border.all(
-                      color: AppTheme.infoBlue.withValues(alpha: 0.25),
+                      color: tokens.primary.withValues(alpha: 0.25),
                     ),
                   ),
                   child: Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.info_outline_rounded,
-                        color: AppTheme.infoBlue,
+                        color: tokens.primary,
                         size: 18,
                       ),
                       const SizedBox(width: 8),
@@ -637,16 +662,13 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                             'New users appear automatically once they verify their email.',
                             'নতুন নিবন্ধিত ব্যবহারকারীরা ইমেইল ভেরিফিকেশন সম্পন্ন করলেই এখানে তালিকাভুক্ত হন।',
                           ),
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.infoBlue,
-                          ),
+                          style: TextStyle(fontSize: 12, color: tokens.deep),
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
               ],
               Row(
                 children: [
@@ -654,7 +676,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                     child: _AdminStatTile(
                       label: lang.tr('Total Users', 'মোট নিবন্ধিত'),
                       value: BnFormatters.number(employees.length, isBn: bn),
-                      color: AppTheme.primaryEmerald,
+                      color: tokens.primary,
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -662,7 +684,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                     child: _AdminStatTile(
                       label: lang.tr('Verified', 'ভেরিফাইড'),
                       value: BnFormatters.number(verifiedCount, isBn: bn),
-                      color: AppTheme.infoBlue,
+                      color: tokens.secondaryAccent,
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -670,56 +692,117 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                     child: _AdminStatTile(
                       label: lang.tr('Active', 'সক্রিয়'),
                       value: BnFormatters.number(activeCount, isBn: bn),
-                      color: Colors.teal.shade600,
+                      color: tokens.success,
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 10),
-              Card(
-                child: ListTile(
-                  leading: const Icon(
-                    Icons.account_balance_wallet_outlined,
-                    color: AppTheme.accentGold,
-                  ),
-                  title: Text(
-                    lang.tr('Total Basic Payroll', 'সকল চাকরিজীবীর মোট মূল বেতন'),
-                  ),
-                  trailing: Text(
-                    BnFormatters.taka(totalBasicPayroll, isBn: bn),
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
+              AppSurfaceCard(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: tokens.warningSoft,
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                      child: Icon(
+                        Icons.account_balance_wallet_outlined,
+                        color: tokens.warning,
+                        size: 20,
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        lang.tr(
+                          'Total Basic Payroll',
+                          'সকল চাকরিজীবীর মোট মূল বেতন',
+                        ),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: tokens.textPrimary,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      BnFormatters.taka(totalBasicPayroll, isBn: bn),
+                      style: AppTypography.amount(
+                        context,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: tokens.primary,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 10),
-              Card(
-                child: ListTile(
-                  leading: const CircleAvatar(
-                    backgroundColor: Color(0xFFFFF3D6),
-                    child: Icon(
-                      Icons.system_update_rounded,
-                      color: AppTheme.accentGold,
+              AppSurfaceCard(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: tokens.warningSoft,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        Icons.system_update_rounded,
+                        color: tokens.warning,
+                        size: 20,
+                      ),
                     ),
-                  ),
-                  title: Text(
-                    lang.tr('App Update Notification', 'অ্যাপ আপডেট নোটিফিকেশন'),
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  subtitle: Text(
-                    widget.viewModel.appUpdateInfo == null
-                        ? lang.tr(
-                            'Current: v${AppUpdateInfo.currentAppVersion}',
-                            'বর্তমান: v${AppUpdateInfo.currentAppVersion}',
-                          )
-                        : 'v${widget.viewModel.appUpdateInfo!.latestVersion} (Build ${widget.viewModel.appUpdateInfo!.latestBuild}) • ${widget.viewModel.appUpdateInfo!.isForceUpdate ? lang.tr('Mandatory', 'বাধ্যতামূলক') : lang.tr('Optional', 'ঐচ্ছিক')}',
-                  ),
-                  trailing: FilledButton.tonal(
-                    onPressed: _showPublishUpdateDialog,
-                    child: Text(lang.tr('Publish', 'প্রকাশ')),
-                  ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            lang.tr(
+                              'App Update Notification',
+                              'অ্যাপ আপডেট নোটিফিকেশন',
+                            ),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: tokens.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            widget.viewModel.appUpdateInfo == null
+                                ? lang.tr(
+                                    'Current: v${AppUpdateInfo.currentAppVersion}',
+                                    'বর্তমান: v${AppUpdateInfo.currentAppVersion}',
+                                  )
+                                : 'v${widget.viewModel.appUpdateInfo!.latestVersion} (Build ${widget.viewModel.appUpdateInfo!.latestBuild}) • ${widget.viewModel.appUpdateInfo!.isForceUpdate ? lang.tr('Mandatory', 'বাধ্যতামূলক') : lang.tr('Optional', 'ঐচ্ছিক')}',
+                            style: AppTypography.tabular(
+                              TextStyle(
+                                fontSize: 12,
+                                color: tokens.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton.tonal(
+                      onPressed: _showPublishUpdateDialog,
+                      child: Text(lang.tr('Publish', 'প্রকাশ')),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 14),
@@ -729,13 +812,14 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                     'Search by name, email, role, or organization...',
                     'নাম, ইমেইল, পদবি বা প্রতিষ্ঠান দিয়ে খুঁজুন...',
                   ),
-                  prefixIcon: const Icon(Icons.search_rounded),
+                  prefixIcon: Icon(Icons.search_rounded, color: tokens.primary),
                 ),
                 onChanged: (v) => setState(() => _searchQuery = v),
               ),
               const SizedBox(height: 10),
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
                 child: Row(
                   children: [
                     FilterChip(
@@ -757,77 +841,128 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
               ),
               const SizedBox(height: 12),
               if (filtered.isEmpty)
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Center(
-                      child: Text(
-                        lang.tr(
-                          'No matching employees found.',
-                          'কোনো চাকরিজীবীর তথ্য পাওয়া যায়নি।',
-                        ),
-                      ),
+                AppSurfaceCard(
+                  child: AppEmptyState(
+                    icon: Icons.person_search_rounded,
+                    title: lang.tr(
+                      'No matching employees found.',
+                      'কোনো চাকরিজীবীর তথ্য পাওয়া যায়নি।',
                     ),
                   ),
                 )
               else
                 for (final emp in filtered)
-                  Card(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: AppSurfaceCard(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
                       ),
-                      leading: ProfileAvatar(
-                        fullName: emp.fullName,
-                        photoBase64: emp.photoBase64,
-                        radius: 22,
-                        backgroundColor: emp.isActive
-                            ? AppTheme.primaryEmerald.withValues(alpha: 0.14)
-                            : Colors.red.shade50,
-                        foregroundColor: emp.isActive
-                            ? AppTheme.primaryEmerald
-                            : Colors.red.shade700,
-                        fallbackIcon: emp.isAdmin
-                            ? Icons.admin_panel_settings_rounded
-                            : Icons.person_outline_rounded,
-                      ),
-                      title: Row(
+                      onTap: () => _showEmployeeInspector(context, emp),
+                      child: Row(
                         children: [
-                          Flexible(
-                            child: Text(
-                              emp.fullName,
-                              style: const TextStyle(fontWeight: FontWeight.bold),
-                              overflow: TextOverflow.ellipsis,
+                          ProfileAvatar(
+                            fullName: emp.fullName,
+                            photoBase64: emp.photoBase64,
+                            radius: 22,
+                            backgroundColor: emp.isActive
+                                ? tokens.softTint
+                                : tokens.errorSoft,
+                            foregroundColor: emp.isActive
+                                ? tokens.primary
+                                : tokens.error,
+                            fallbackIcon: emp.isAdmin
+                                ? Icons.admin_panel_settings_rounded
+                                : Icons.person_outline_rounded,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        emp.fullName,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          color: tokens.textPrimary,
+                                        ),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Icon(
+                                      emp.isEmailVerified
+                                          ? Icons.verified_rounded
+                                          : Icons.mark_email_unread_outlined,
+                                      size: 16,
+                                      color: emp.isEmailVerified
+                                          ? tokens.success
+                                          : tokens.warning,
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '${emp.designation} • ${emp.organizationName}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: tokens.textSecondary,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  '${lang.tr('Basic', 'মূল বেতন')}: ${BnFormatters.taka(emp.basicSalary, isBn: bn)} • '
+                                  '${lang.tr('Retire', 'অবসর')}: ${BnFormatters.number(emp.retirementAge, isBn: bn)} ${lang.tr('yrs', 'বছর')}',
+                                  style: AppTypography.tabular(
+                                    TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: tokens.primary,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(width: 6),
-                          Icon(
-                            emp.isEmailVerified
-                                ? Icons.verified_rounded
-                                : Icons.mark_email_unread_outlined,
-                            size: 16,
-                            color: emp.isEmailVerified
-                                ? AppTheme.primaryEmerald
-                                : Colors.orange,
-                          ),
+                          const SizedBox(width: 8),
+                          if (emp.id == widget.viewModel.profile.id)
+                            Chip(label: Text(lang.tr('You', 'আপনি')))
+                          else
+                            Switch(
+                              value: emp.isActive,
+                              onChanged: (_) async {
+                                if (emp.isActive) {
+                                  final confirmed = await ConfirmationBottomSheet.show(
+                                    context: context,
+                                    title: lang.tr(
+                                      'Deactivate Account?',
+                                      'অ্যাকাউন্ট নিষ্ক্রিয় করবেন?',
+                                    ),
+                                    message: lang.tr(
+                                      '${emp.fullName} will be blocked from signing in until reactivated by an Admin.',
+                                      'অ্যাডমিন পুনরায় সক্রিয় না করা পর্যন্ত ${emp.fullName} অ্যাপে প্রবেশ করতে পারবেন না।',
+                                    ),
+                                    confirmLabel: lang.tr(
+                                      'Deactivate',
+                                      'নিষ্ক্রিয় করুন',
+                                    ),
+                                    cancelLabel: lang.tr('Cancel', 'বাতিল'),
+                                  );
+                                  if (!confirmed) return;
+                                }
+                                await widget.viewModel.toggleEmployeeActive(
+                                  emp,
+                                );
+                              },
+                            ),
                         ],
                       ),
-                      subtitle: Text(
-                        '${emp.designation} • ${emp.organizationName}\n'
-                        '${lang.tr('Basic', 'মূল বেতন')}: ${BnFormatters.taka(emp.basicSalary, isBn: bn)} • '
-                        '${lang.tr('Retire', 'অবসর')}: ${BnFormatters.number(emp.retirementAge, isBn: bn)} ${lang.tr('yrs', 'বছর')}',
-                      ),
-                      isThreeLine: true,
-                      trailing: emp.id == widget.viewModel.profile.id
-                          ? Chip(label: Text(lang.tr('You', 'আপনি')))
-                          : Switch(
-                              value: emp.isActive,
-                              onChanged: (_) =>
-                                  widget.viewModel.toggleEmployeeActive(emp),
-                            ),
-                      onTap: () => _showEmployeeInspector(context, emp),
                     ),
                   ),
             ],
@@ -863,12 +998,13 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
               children: [
                 Text(
                   currentEmp.fullName,
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleLarge
-                      ?.copyWith(fontWeight: FontWeight.bold),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
                 ),
-                Text('${currentEmp.designation} • ${currentEmp.organizationName}'),
+                Text(
+                  '${currentEmp.designation} • ${currentEmp.organizationName}',
+                ),
                 const Divider(height: 24),
                 _detailRow(lang.tr('Email', 'ইমেইল'), currentEmp.email),
                 _detailRow(
@@ -960,13 +1096,25 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   }
 
   Widget _detailRow(String label, String value) {
+    final tokens = context.tokens;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(color: AppTheme.mutedSlate)),
-          Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
+          Text(label, style: TextStyle(color: tokens.textSecondary)),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: AppTypography.tabular(
+                TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: tokens.textPrimary,
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -986,27 +1134,30 @@ class _AdminStatTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-        child: Column(
-          children: [
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-                color: color,
-              ),
+    return AppSurfaceCard(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 13),
+      child: Column(
+        children: [
+          Text(
+            value,
+            style: AppTypography.amount(
+              context,
+              fontSize: 21,
+              fontWeight: FontWeight.w800,
+              color: color,
             ),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              style: const TextStyle(fontSize: 12),
-              textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: context.tokens.textSecondary,
             ),
-          ],
-        ),
+            textAlign: TextAlign.center,
+          ),
+        ],
       ),
     );
   }

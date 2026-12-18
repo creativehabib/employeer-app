@@ -11,8 +11,8 @@ class AppUpdateInfo {
     this.updatedAt,
   });
 
-  static String currentAppVersion = '1.0.7';
-  static int currentAppBuild = 3008;
+  static String currentAppVersion = '1.0.8';
+  static int currentAppBuild = 3009;
 
   static void setInstalledVersion(String version, int build) {
     if (version.trim().isNotEmpty) {
@@ -49,14 +49,14 @@ class AppUpdateInfo {
   }
 
   Map<String, dynamic> toMap() => {
-        'latestVersion': latestVersion,
-        'latestBuild': latestBuild,
-        'titleBn': titleBn,
-        'releaseNotesBn': releaseNotesBn,
-        'updateUrl': updateUrl,
-        'isForceUpdate': isForceUpdate,
-        'updatedAt': (updatedAt ?? DateTime.now()).toIso8601String(),
-      };
+    'latestVersion': latestVersion,
+    'latestBuild': latestBuild,
+    'titleBn': titleBn,
+    'releaseNotesBn': releaseNotesBn,
+    'updateUrl': updateUrl,
+    'isForceUpdate': isForceUpdate,
+    'updatedAt': (updatedAt ?? DateTime.now()).toIso8601String(),
+  };
 
   factory AppUpdateInfo.fromMap(Map<String, dynamic> map) {
     return AppUpdateInfo(

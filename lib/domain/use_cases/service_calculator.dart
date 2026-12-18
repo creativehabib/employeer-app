@@ -141,8 +141,9 @@ class ServiceCalculator {
     }
 
     // Check if the most recent 3-year cycle just fell within the last 30 days.
-    final prevCycleDate =
-        cycles > 0 ? addYearsSafe(anchor, cycles * 3) : nextDate;
+    final prevCycleDate = cycles > 0
+        ? addYearsSafe(anchor, cycles * 3)
+        : nextDate;
     final isDue =
         cycles > 0 && today.difference(prevCycleDate).inDays.abs() <= 30;
 
@@ -160,17 +161,18 @@ class ServiceCalculator {
   static ({
     int completedCount,
     int remainingCount,
-    List<({
-      int cycleNumber,
-      DateTime eligibleDate,
-      bool isCompleted,
-      bool isNext,
-      int daysRemaining,
-    })> cycles,
-  }) calculateUpcomingRecreationCycles(
-    EmployeeProfile profile, {
-    DateTime? now,
-  }) {
+    List<
+      ({
+        int cycleNumber,
+        DateTime eligibleDate,
+        bool isCompleted,
+        bool isNext,
+        int daysRemaining,
+      })
+    >
+    cycles,
+  })
+  calculateUpcomingRecreationCycles(EmployeeProfile profile, {DateTime? now}) {
     final today = _dateOnly(now ?? DateTime.now());
     final anchor = _dateOnly(
       profile.lastRecreationLeaveDate ?? profile.joiningDate,
@@ -178,13 +180,16 @@ class ServiceCalculator {
     final ret = calculateRetirement(profile, now: today);
     final cutoff = ret.prlStartDate;
 
-    final list = <({
-      int cycleNumber,
-      DateTime eligibleDate,
-      bool isCompleted,
-      bool isNext,
-      int daysRemaining,
-    })>[];
+    final list =
+        <
+          ({
+            int cycleNumber,
+            DateTime eligibleDate,
+            bool isCompleted,
+            bool isNext,
+            int daysRemaining,
+          })
+        >[];
 
     var completedCount = 0;
     var remainingCount = 0;
@@ -249,10 +254,7 @@ class ServiceCalculator {
   /// - Advances annual stages across passed fiscal years since [profile.createdAt]
   /// - Applies the Bangladesh 9th Pay Scale (2026-2028) phased implementation
   ///   timeline (Phase 1: Jul 2026, Phase 2: Jan 2027, Phase 3: Jul 2027).
-  static double effectiveBasicSalary(
-    EmployeeProfile profile, {
-    DateTime? now,
-  }) {
+  static double effectiveBasicSalary(EmployeeProfile profile, {DateTime? now}) {
     final today = _dateOnly(now ?? DateTime.now());
     final anchor = _dateOnly(profile.createdAt ?? profile.joiningDate);
 
@@ -332,8 +334,10 @@ class ServiceCalculator {
 
     // On/after Jul 1, 2027: 100% 9th Pay Scale + July 1 annual increments
     if (!anchor.isBefore(DateTime(2027, 7, 1))) {
-      final anchorStage2026 =
-          BdPayScaleData.stageIndex2026For(profile.payGrade, profile.basicSalary);
+      final anchorStage2026 = BdPayScaleData.stageIndex2026For(
+        profile.payGrade,
+        profile.basicSalary,
+      );
       return BdPayScaleData.target2026StageBasic(
         payGrade: profile.payGrade,
         stage1Based: anchorStage2026 + incrementsCount,
@@ -408,8 +412,7 @@ class ServiceCalculator {
       return IncrementProjection(
         currentBasic: currentBasic,
         nextBasic: nextBasic,
-        incrementAmount:
-            (nextBasic - currentBasic).clamp(0, double.infinity),
+        incrementAmount: (nextBasic - currentBasic).clamp(0, double.infinity),
         currentStage: stage,
         nextIncrementDate: nextIncDate,
         gradeTitleBn: grade.title(true),
@@ -527,11 +530,14 @@ class ServiceCalculator {
       organizationType: profile.organizationType,
       asOf: targetMonth,
     );
-    final eduAllowance = BdPayScaleData.educationAllowance(profile.childrenCount);
+    final eduAllowance = BdPayScaleData.educationAllowance(
+      profile.childrenCount,
+    );
     final tiffin = profile.organizationType == OrganizationType.private
         ? 0.0
         : BdPayScaleData.tiffinAllowance(profile.payGrade);
-    final specialBenefit = (profile.organizationType != OrganizationType.private &&
+    final specialBenefit =
+        (profile.organizationType != OrganizationType.private &&
             profile.payGrade > 0 &&
             targetMonth.isBefore(DateTime(2026, 7, 1)))
         ? BdPayScaleData.specialBenefitAllowance(
@@ -563,7 +569,8 @@ class ServiceCalculator {
         .toList();
 
     if (profile.autoIncomeTax && !hasManualTaxDeduction) {
-      final grossForTax = basic +
+      final grossForTax =
+          basic +
           hra.amount +
           medical +
           eduAllowance +
@@ -584,11 +591,11 @@ class ServiceCalculator {
             amount: taxRes.monthlyTax,
             note: isBn
                 ? (taxRes.minimumTaxApplied
-                    ? 'ন্যূনতম কর'
-                    : '${taxRes.effectivePercentOfBasic.toStringAsFixed(1)}%')
+                      ? 'ন্যূনতম কর'
+                      : '${taxRes.effectivePercentOfBasic.toStringAsFixed(1)}%')
                 : (taxRes.minimumTaxApplied
-                    ? 'Min Tax'
-                    : '${taxRes.effectivePercentOfBasic.toStringAsFixed(1)}%'),
+                      ? 'Min Tax'
+                      : '${taxRes.effectivePercentOfBasic.toStringAsFixed(1)}%'),
           ),
         );
       }
@@ -666,18 +673,12 @@ class ServiceCalculator {
     // 50% surrendered at Tk 230 per Taka, remaining 50% as monthly pension.
     final halfPension = grossPension * 0.5;
     final gratuityLumpSum = halfPension * 230.0;
-    return (
-      monthlyPension: halfPension,
-      gratuityLumpSum: gratuityLumpSum,
-    );
+    return (monthlyPension: halfPension, gratuityLumpSum: gratuityLumpSum);
   }
 
   /// Estimates annual taxable income, Bangladesh standard slab tax, and annual GPF savings.
-  static ({
-    double annualGross,
-    double annualTax,
-    double annualGpf,
-  }) estimateAnnualTaxAndGpf({
+  static ({double annualGross, double annualTax, double annualGpf})
+  estimateAnnualTaxAndGpf({
     required double monthlyBasic,
     required double monthlyGross,
     double gpfPercent = 10.0,
@@ -714,11 +715,8 @@ class ServiceCalculator {
   /// Projects long-term General Provident Fund (GPF) corpus accumulation
   /// with compound annual interest (default 13% per Bangladesh govt slab)
   /// and estimated annual basic salary growth (default 5% increment).
-  static ({
-    double closingBalance,
-    double totalPrincipal,
-    double totalInterest,
-  }) projectGpfFund({
+  static ({double closingBalance, double totalPrincipal, double totalInterest})
+  projectGpfFund({
     required double monthlyBasic,
     required int yearsRemaining,
     double gpfPercent = 10.0,
@@ -760,18 +758,22 @@ class ServiceCalculator {
   /// and [toMonth] inclusive, comparing due 9th Pay Scale salary against
   /// [drawnBasicSalary] actually drawn under the prior pay scale.
   static ({
-    List<({
-      DateTime month,
-      double dueBasic,
-      double drawnBasic,
-      double basicDiff,
-      double allowanceDiff,
-      double monthArrear,
-    })> rows,
+    List<
+      ({
+        DateTime month,
+        double dueBasic,
+        double drawnBasic,
+        double basicDiff,
+        double allowanceDiff,
+        double monthArrear,
+      })
+    >
+    rows,
     double totalBasicArrear,
     double totalAllowanceArrear,
     double totalArrear,
-  }) calculateArrearReport({
+  })
+  calculateArrearReport({
     required EmployeeProfile profile,
     required DateTime fromMonth,
     required DateTime toMonth,
@@ -792,8 +794,8 @@ class ServiceCalculator {
     final drawnBasic = (drawnBasicSalary != null && drawnBasicSalary > 0)
         ? drawnBasicSalary
         : ((profile.pre2026Basic != null && profile.pre2026Basic! > 0)
-            ? profile.pre2026Basic!
-            : profile.basicSalary);
+              ? profile.pre2026Basic!
+              : profile.basicSalary);
     final drawnMed = drawnMedicalAllowance ?? profile.medicalAllowance;
 
     final drawnHra = BdPayScaleData.calculateHouseRent(
@@ -809,14 +811,17 @@ class ServiceCalculator {
         : BdPayScaleData.tiffinAllowance(profile.payGrade);
     final drawnTotalAllowances = drawnHra + drawnMed + drawnEdu + drawnTiffin;
 
-    final rows = <({
-      DateTime month,
-      double dueBasic,
-      double drawnBasic,
-      double basicDiff,
-      double allowanceDiff,
-      double monthArrear,
-    })>[];
+    final rows =
+        <
+          ({
+            DateTime month,
+            double dueBasic,
+            double drawnBasic,
+            double basicDiff,
+            double allowanceDiff,
+            double monthArrear,
+          })
+        >[];
 
     var totalBasicArrear = 0.0;
     var totalAllowanceArrear = 0.0;
@@ -830,16 +835,21 @@ class ServiceCalculator {
         loans: const [],
         now: cursor,
       );
-      final dueAllowances = dueSlip.houseRentAllowance +
+      final dueAllowances =
+          dueSlip.houseRentAllowance +
           dueSlip.medicalAllowance +
           dueSlip.educationAllowance +
           dueSlip.tiffinAllowance +
           dueSlip.mobileAllowance;
 
-      final basicDiff =
-          (dueSlip.basicSalary - drawnBasic).clamp(0.0, double.infinity);
-      final allowDiff =
-          (dueAllowances - drawnTotalAllowances).clamp(0.0, double.infinity);
+      final basicDiff = (dueSlip.basicSalary - drawnBasic).clamp(
+        0.0,
+        double.infinity,
+      );
+      final allowDiff = (dueAllowances - drawnTotalAllowances).clamp(
+        0.0,
+        double.infinity,
+      );
       final monthArrear = basicDiff + allowDiff;
 
       rows.add((
@@ -873,10 +883,8 @@ class ServiceCalculator {
     double boishakhiAllowance,
     double annualBonusTotal,
     double jul2027BonusTotal,
-  }) calculateAnnualBonuses(
-    EmployeeProfile profile, {
-    DateTime? now,
-  }) {
+  })
+  calculateAnnualBonuses(EmployeeProfile profile, {DateTime? now}) {
     final currentBasic = effectiveBasicSalary(profile, now: now);
     final jul2027Basic = effectiveBasicSalary(
       profile,
@@ -895,10 +903,7 @@ class ServiceCalculator {
 
   /// Builds automatic career milestones (Joining, Pay Scale phases, Recreation Leave cycles, PRL & Retirement).
   static List<({DateTime date, String title, String detail})>
-      buildCareerMilestones(
-    EmployeeProfile profile, {
-    bool isBn = true,
-  }) {
+  buildCareerMilestones(EmployeeProfile profile, {bool isBn = true}) {
     final list = <({DateTime date, String title, String detail})>[
       (
         date: _dateOnly(profile.joiningDate),
@@ -936,7 +941,9 @@ class ServiceCalculator {
         ),
         (
           date: DateTime(2028, 1, 1),
-          title: isBn ? '২০২৮ পূর্ণাঙ্গ ভাতা কার্যকর' : '2028 Full Allowances Effective',
+          title: isBn
+              ? '২০২৮ পূর্ণাঙ্গ ভাতা কার্যকর'
+              : '2028 Full Allowances Effective',
           detail: '${isBn ? 'সর্বমোট' : 'Gross'}: ${jan28.grossSalary.round()}',
         ),
       ]);
@@ -945,7 +952,9 @@ class ServiceCalculator {
     final rec = calculateRecreationLeave(profile);
     list.add((
       date: rec.nextEligibleDate,
-      title: isBn ? 'পরবর্তী শ্রান্তি বিনোদন ছুটি' : 'Next Recreation Leave Eligible',
+      title: isBn
+          ? 'পরবর্তী শ্রান্তি বিনোদন ছুটি'
+          : 'Next Recreation Leave Eligible',
       detail: isBn ? 'প্রতি ৩ বছর অন্তর (১৫ দিন)' : '3-year cycle (15 days)',
     ));
 
@@ -954,12 +963,16 @@ class ServiceCalculator {
       (
         date: ret.prlStartDate,
         title: isBn ? 'পিআরএল (PRL) শুরু' : 'PRL Start Date',
-        detail: isBn ? 'অবসর-পূর্ব ১ বছরের ছুটি' : '1-year Pre-Retirement Leave',
+        detail: isBn
+            ? 'অবসর-পূর্ব ১ বছরের ছুটি'
+            : '1-year Pre-Retirement Leave',
       ),
       (
         date: ret.finalRetirementDate,
         title: isBn ? 'চূড়ান্ত অবসর গ্রহণ' : 'Final Retirement',
-        detail: isBn ? '${profile.retirementAge} বছর পূর্তি' : 'At age ${profile.retirementAge}',
+        detail: isBn
+            ? '${profile.retirementAge} বছর পূর্তি'
+            : 'At age ${profile.retirementAge}',
       ),
     ]);
 
@@ -975,7 +988,8 @@ class ServiceCalculator {
     double travelAllowance,
     double hotelClaim,
     double totalClaim,
-  }) calculateTaDa({
+  })
+  calculateTaDa({
     required int payGrade,
     required double distanceKm,
     required int haltDays,
@@ -991,7 +1005,9 @@ class ServiceCalculator {
       <= 16 => 750.0,
       _ => 600.0,
     };
-    final effectiveDaRate = isCityCorp ? (baseDa * 1.25).roundToDouble() : baseDa;
+    final effectiveDaRate = isCityCorp
+        ? (baseDa * 1.25).roundToDouble()
+        : baseDa;
     final totalDa = effectiveDaRate * haltDays.clamp(0, 90);
 
     // Default road/rail mileage if custom rate not provided
@@ -1006,13 +1022,12 @@ class ServiceCalculator {
       <= 16 => 2000.0,
       _ => 1200.0,
     };
-    final maxHotelTotal =
-        maxHotelPerNight * (haltDays - 1).clamp(0, 90);
+    final maxHotelTotal = maxHotelPerNight * (haltDays - 1).clamp(0, 90);
     final claimedHotel = hotelExpense <= 0
         ? 0.0
         : (hotelExpense > maxHotelTotal && maxHotelTotal > 0
-            ? maxHotelTotal
-            : hotelExpense);
+              ? maxHotelTotal
+              : hotelExpense);
 
     return (
       dailyAllowanceRate: effectiveDaRate,
@@ -1039,7 +1054,8 @@ class ServiceCalculator {
     double monthlyTax,
     double effectivePercentOfBasic,
     bool minimumTaxApplied,
-  }) calculateBangladeshIncomeTax({
+  })
+  calculateBangladeshIncomeTax({
     required double monthlyBasic,
     required double monthlyGross,
     required OrganizationType organizationType,
@@ -1058,8 +1074,10 @@ class ServiceCalculator {
     }
 
     final annualGpf = (monthlyBasic * (gpfPercent / 100.0)) * 12;
-    final excess =
-        (annualTaxableIncome - taxFreeThreshold).clamp(0.0, double.infinity);
+    final excess = (annualTaxableIncome - taxFreeThreshold).clamp(
+      0.0,
+      double.infinity,
+    );
 
     double grossTax = 0;
     var remaining = excess;
@@ -1084,18 +1102,21 @@ class ServiceCalculator {
     final gpfRebate = excess <= 0
         ? 0.0
         : (rebateCapByIncome < rebateCapByInvestment
-                ? rebateCapByIncome
-                : rebateCapByInvestment)
-            .clamp(0.0, 1000000.0);
+                  ? rebateCapByIncome
+                  : rebateCapByInvestment)
+              .clamp(0.0, 1000000.0);
 
     final afterRebate = (grossTax - gpfRebate).clamp(0.0, double.infinity);
     final minimumTaxApplied = excess > 0 && afterRebate < minimumAnnualTax;
     final annualTax = excess <= 0
         ? 0.0
         : (minimumTaxApplied ? minimumAnnualTax : afterRebate).roundToDouble();
-    final monthlyTax = annualTax <= 0 ? 0.0 : (annualTax / 12.0).roundToDouble();
-    final effectivePercentOfBasic =
-        monthlyBasic > 0 ? (monthlyTax / monthlyBasic) * 100.0 : 0.0;
+    final monthlyTax = annualTax <= 0
+        ? 0.0
+        : (annualTax / 12.0).roundToDouble();
+    final effectivePercentOfBasic = monthlyBasic > 0
+        ? (monthlyTax / monthlyBasic) * 100.0
+        : 0.0;
 
     return (
       annualTaxableIncome: annualTaxableIncome,
@@ -1179,7 +1200,9 @@ class ServiceCalculator {
       ReminderItem(
         id: 'auto_retirement',
         title: ret.isInPrl
-            ? (isBn ? 'অবসর (Retirement) চূড়ান্ত তারিখ' : 'Final Retirement Date')
+            ? (isBn
+                  ? 'অবসর (Retirement) চূড়ান্ত তারিখ'
+                  : 'Final Retirement Date')
             : (isBn ? 'পিআরএল (PRL) শুরুর তারিখ' : 'PRL Start Date'),
         description: isBn
             ? 'বয়স ${profile.retirementAge} বছর অনুযায়ী অবসর প্রস্তুতি।'

@@ -164,7 +164,9 @@ class EmployeeRepository {
         }
         final local = _loadLocalUserById(refreshed.uid);
         if (local != null) {
-          final updated = local.copyWith(isEmailVerified: refreshed.emailVerified);
+          final updated = local.copyWith(
+            isEmailVerified: refreshed.emailVerified,
+          );
           await _saveLocalUser(updated);
           if (!updated.isActive) {
             await FirebaseAuth.instance.signOut();
@@ -219,6 +221,20 @@ class EmployeeRepository {
       if (user != null && !user.emailVerified) {
         await user.sendEmailVerification();
       }
+    }
+  }
+
+  /// Sends a password reset email via FirebaseAuth.
+  Future<void> sendPasswordResetEmail(String email) async {
+    if (!_firebaseReady) {
+      throw AuthException(
+        'লোকাল প্রিভিউ মোডে পাসওয়ার্ড রিসেট সক্রিয় নয়; ডেমো অ্যাকাউন্ট ব্যবহার করুন।',
+      );
+    }
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: email.trim());
+    } on FirebaseAuthException catch (e) {
+      throw AuthException(_mapFirebaseAuthError(e));
     }
   }
 
@@ -376,10 +392,7 @@ class EmployeeRepository {
   }
 
   Future<void> saveLoans(String uid, List<LoanItem> items) async {
-    await _local.setMapList(
-      'loans_$uid',
-      items.map((e) => e.toMap()).toList(),
-    );
+    await _local.setMapList('loans_$uid', items.map((e) => e.toMap()).toList());
     await _syncCollectionToFirestore(
       uid: uid,
       subcollection: 'loans',
@@ -465,16 +478,14 @@ class EmployeeRepository {
     if (!_firebaseReady) return const Stream.empty();
     final user = FirebaseAuth.instance.currentUser;
     if (user == null || !user.emailVerified) return const Stream.empty();
-    return FirebaseFirestore.instance
-        .collection('employees')
-        .snapshots()
-        .map((snap) {
+    return FirebaseFirestore.instance.collection('employees').snapshots().map((
+      snap,
+    ) {
       lastDirectoryError = null;
       return snap.docs
           .map(
-            (d) => EmployeeProfile.fromMap(
-              _normalizeFirestoreMap(d.data(), d.id),
-            ),
+            (d) =>
+                EmployeeProfile.fromMap(_normalizeFirestoreMap(d.data(), d.id)),
           )
           .toList();
     });
@@ -496,11 +507,11 @@ class EmployeeRepository {
         .doc('version')
         .snapshots()
         .map((doc) {
-      if (!doc.exists || doc.data() == null) return null;
-      final info = AppUpdateInfo.fromMap(doc.data()!);
-      _local.setString(_appUpdateKey, info.toJson());
-      return info;
-    });
+          if (!doc.exists || doc.data() == null) return null;
+          final info = AppUpdateInfo.fromMap(doc.data()!);
+          _local.setString(_appUpdateKey, info.toJson());
+          return info;
+        });
   }
 
   /// Fetches latest app update configuration from Firestore `/app_config/version`
@@ -590,7 +601,12 @@ class EmployeeRepository {
     String docId,
   ) {
     final normalized = <String, dynamic>{...raw, 'id': docId};
-    for (final key in ['dateOfBirth', 'joiningDate', 'lastRecreationLeaveDate', 'createdAt']) {
+    for (final key in [
+      'dateOfBirth',
+      'joiningDate',
+      'lastRecreationLeaveDate',
+      'createdAt',
+    ]) {
       final val = normalized[key];
       if (val is Timestamp) {
         normalized[key] = val.toDate().toIso8601String();
@@ -609,13 +625,13 @@ class EmployeeRepository {
         .doc(uid)
         .snapshots()
         .map((doc) {
-      if (!doc.exists || doc.data() == null) return null;
-      final profile = EmployeeProfile.fromMap(
-        _normalizeFirestoreMap(doc.data()!, doc.id),
-      );
-      _saveLocalUser(profile);
-      return profile;
-    });
+          if (!doc.exists || doc.data() == null) return null;
+          final profile = EmployeeProfile.fromMap(
+            _normalizeFirestoreMap(doc.data()!, doc.id),
+          );
+          _saveLocalUser(profile);
+          return profile;
+        });
   }
 
   Future<EmployeeProfile?> _fetchFirestoreProfile(String uid) async {
@@ -658,7 +674,9 @@ class EmployeeRepository {
     EmployeeProfile profile, {
     bool includeAdminFields = false,
   }) async {
-    final docRef = FirebaseFirestore.instance.collection('employees').doc(profile.id);
+    final docRef = FirebaseFirestore.instance
+        .collection('employees')
+        .doc(profile.id);
     final sanitized = profile.fullName.trim().isEmpty
         ? profile.copyWith(fullName: 'নতুন চাকরিজীবী')
         : profile;
@@ -674,7 +692,9 @@ class EmployeeRepository {
 
     var exists = false;
     try {
-      final serverDoc = await docRef.get(const GetOptions(source: Source.server));
+      final serverDoc = await docRef.get(
+        const GetOptions(source: Source.server),
+      );
       exists = serverDoc.exists;
     } on FirebaseException catch (e) {
       if (e.code != 'permission-denied' && e.code != 'unauthenticated') {
@@ -717,10 +737,8 @@ class EmployeeRepository {
     if (raw == null || raw.isEmpty) return {};
     final decoded = jsonDecode(raw) as Map<String, dynamic>;
     return decoded.map(
-      (key, value) => MapEntry(
-        key,
-        EmployeeProfile.fromMap(value as Map<String, dynamic>),
-      ),
+      (key, value) =>
+          MapEntry(key, EmployeeProfile.fromMap(value as Map<String, dynamic>)),
     );
   }
 
@@ -851,7 +869,10 @@ class EmployeeRepository {
 
     await _saveLocalUser(demoEmployee, password: 'password123');
     await _saveLocalUser(demoAdmin, password: 'admin123');
-    await _seedDefaultDeductions(demoEmployee.id, demoEmployee.organizationType);
+    await _seedDefaultDeductions(
+      demoEmployee.id,
+      demoEmployee.organizationType,
+    );
     await _seedDefaultDeductions(demoAdmin.id, demoAdmin.organizationType);
     await saveLoans(demoEmployee.id, [
       const LoanItem(
@@ -927,9 +948,11 @@ class EmployeeRepository {
       'email-already-in-use' => 'এই ইমেইল দিয়ে আগেই অ্যাকাউন্ট তৈরি করা হয়েছে।',
       'invalid-email' => 'সঠিক ইমেইল ঠিকানা দিন।',
       'weak-password' => 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।',
-      'user-not-found' || 'wrong-password' || 'invalid-credential' =>
-        'ইমেইল বা পাসওয়ার্ড সঠিক নয়।',
-      'too-many-requests' => 'অনেকবার চেষ্টা করা হয়েছে, একটু পর আবার চেষ্টা করুন।',
+      'user-not-found' ||
+      'wrong-password' ||
+      'invalid-credential' => 'ইমেইল বা পাসওয়ার্ড সঠিক নয়।',
+      'too-many-requests' =>
+        'অনেকবার চেষ্টা করা হয়েছে, একটু পর আবার চেষ্টা করুন।',
       _ => e.message ?? 'অথেনটিকেশনে সমস্যা হয়েছে।',
     };
   }

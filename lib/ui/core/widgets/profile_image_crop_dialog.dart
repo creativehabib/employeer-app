@@ -14,18 +14,12 @@ Future<String?> showProfileImageCropDialog(
   return showDialog<String>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => _ProfileImageCropDialog(
-      imageBytes: imageBytes,
-      lang: lang,
-    ),
+    builder: (_) => _ProfileImageCropDialog(imageBytes: imageBytes, lang: lang),
   );
 }
 
 class _ProfileImageCropDialog extends StatefulWidget {
-  const _ProfileImageCropDialog({
-    required this.imageBytes,
-    required this.lang,
-  });
+  const _ProfileImageCropDialog({required this.imageBytes, required this.lang});
 
   final Uint8List imageBytes;
   final LanguageController lang;
@@ -77,8 +71,9 @@ class _ProfileImageCropDialogState extends State<_ProfileImageCropDialog> {
         return;
       }
       final pngBytes = byteData.buffer.asUint8List();
-      final compressed =
-          await AppUpdateService.compressImageBytesToBase64(pngBytes);
+      final compressed = await AppUpdateService.compressImageBytesToBase64(
+        pngBytes,
+      );
       final result = compressed ?? base64Encode(pngBytes);
       if (mounted) Navigator.pop(context, result);
     } catch (_) {
@@ -140,9 +135,7 @@ class _ProfileImageCropDialogState extends State<_ProfileImageCropDialog> {
                     ),
                   ),
                   IgnorePointer(
-                    child: CustomPaint(
-                      painter: _CircleCropOverlayPainter(),
-                    ),
+                    child: CustomPaint(painter: _CircleCropOverlayPainter()),
                   ),
                 ],
               ),
@@ -155,7 +148,9 @@ class _ProfileImageCropDialogState extends State<_ProfileImageCropDialog> {
                 tooltip: lang.tr('Rotate', 'ঘোরান'),
                 onPressed: _saving
                     ? null
-                    : () => setState(() => _quarterTurns = (_quarterTurns + 1) % 4),
+                    : () => setState(
+                        () => _quarterTurns = (_quarterTurns + 1) % 4,
+                      ),
                 icon: const Icon(Icons.rotate_right_rounded),
               ),
               const Icon(Icons.zoom_out_rounded, size: 18),

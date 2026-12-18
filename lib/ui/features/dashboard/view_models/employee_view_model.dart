@@ -11,10 +11,7 @@ import 'package:employeer_app/domain/models/reminder_item.dart';
 import 'package:employeer_app/domain/use_cases/service_calculator.dart';
 
 class EmployeeViewModel extends ChangeNotifier {
-  EmployeeViewModel({
-    required this._repository,
-    required this._profile,
-  });
+  EmployeeViewModel({required this._repository, required this._profile});
 
   final EmployeeRepository _repository;
 
@@ -39,7 +36,8 @@ class EmployeeViewModel extends ChangeNotifier {
   List<EmployeeProfile> _allEmployees = [];
   List<EmployeeProfile> get allEmployees => List.unmodifiable(_allEmployees);
   String? _directoryError;
-  String? get directoryError => _directoryError ?? _repository.lastDirectoryError;
+  String? get directoryError =>
+      _directoryError ?? _repository.lastDirectoryError;
   String? get profileSyncError => _repository.lastProfileSyncError;
 
   AppUpdateInfo? _appUpdateInfo;
@@ -70,25 +68,21 @@ class EmployeeViewModel extends ChangeNotifier {
       _customReminders = data.customReminders;
       _appUpdateInfo = await _repository.fetchAppUpdateInfo();
       _appUpdateSub?.cancel();
-      _appUpdateSub = _repository.watchAppUpdateInfo().listen(
-        (info) {
-          if (info != null) {
-            _appUpdateInfo = info;
-            notifyListeners();
-          }
-        },
-        onError: (_) {},
-      );
+      _appUpdateSub = _repository.watchAppUpdateInfo().listen((info) {
+        if (info != null) {
+          _appUpdateInfo = info;
+          notifyListeners();
+        }
+      }, onError: (_) {});
       _profileSub?.cancel();
-      _profileSub = _repository.watchEmployeeProfile(_profile.id).listen(
-        (remote) {
-          if (remote != null) {
-            _profile = remote;
-            notifyListeners();
-          }
-        },
-        onError: (_) {},
-      );
+      _profileSub = _repository.watchEmployeeProfile(_profile.id).listen((
+        remote,
+      ) {
+        if (remote != null) {
+          _profile = remote;
+          notifyListeners();
+        }
+      }, onError: (_) {});
       if (_profile.isAdmin) {
         _allEmployees = await _repository.fetchAllEmployees();
         _directoryError = _repository.lastDirectoryError;
@@ -213,8 +207,10 @@ class EmployeeViewModel extends ChangeNotifier {
       ServiceCalculator.casualLeaveUsedInYear(_leaves, DateTime.now().year);
 
   int get casualLeaveRemaining =>
-      (_profile.casualLeaveLimit - casualLeaveUsedThisYear)
-          .clamp(0, _profile.casualLeaveLimit);
+      (_profile.casualLeaveLimit - casualLeaveUsedThisYear).clamp(
+        0,
+        _profile.casualLeaveLimit,
+      );
 
   int get earnedLeaveRemaining =>
       (_profile.earnedLeaveBalanceDays -

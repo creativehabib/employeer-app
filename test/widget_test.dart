@@ -29,7 +29,19 @@ void main() {
       await tester.tap(find.text('Demo Employee'));
       await tester.pumpAndSettle();
 
+      // Default language is English
       expect(find.text('Employee Dashboard'), findsOneWidget);
+      expect(find.text('Net Monthly Salary'), findsOneWidget);
+      expect(find.text('View Payslip'), findsOneWidget);
+      expect(find.text('Salary Calc'), findsOneWidget);
+      expect(find.text('Pay Scale'), findsOneWidget);
+
+      // Verify salary visibility toggle hides amounts cleanly
+      await tester.tap(find.byIcon(Icons.visibility_outlined));
+      await tester.pumpAndSettle();
+      expect(find.text('৳ ••••••'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.visibility_off_outlined));
+      await tester.pumpAndSettle();
 
       // Toggle language to Bangla
       await tester.tap(find.text('EN | বাং'));
@@ -39,12 +51,14 @@ void main() {
       // Open Settings and toggle Dark Mode -> verify floating toast
       await tester.tap(find.byIcon(Icons.tune_rounded));
       await tester.pumpAndSettle();
-      expect(find.text('সেটিংস ও কাস্টমাইজেশন'), findsOneWidget);
+      expect(find.text('সেটিংস'), findsOneWidget);
       await tester.tap(find.text('ডার্ক'));
       await tester.pumpAndSettle();
       expect(find.text('ডার্ক মোড চালু হয়েছে'), findsOneWidget);
 
       // Switch back to English and return to shell
+      await tester.drag(find.byType(ListView).last, const Offset(0, -320));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('English (Default)'));
       await tester.pumpAndSettle();
       await tester.pageBack();
@@ -65,7 +79,10 @@ void main() {
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('9th Pay Scale Roadmap (2026–2028 iBAS++)'), findsOneWidget);
+      expect(
+        find.text('9th Pay Scale Roadmap (2026–2028 iBAS++)'),
+        findsOneWidget,
+      );
       expect(find.text('Download iBAS++ Fixation Sheet (PDF)'), findsOneWidget);
 
       await tester.tap(find.byIcon(Icons.event_available_outlined));
@@ -84,23 +101,26 @@ void main() {
       expect(find.text('Tools & Reminders'), findsOneWidget);
       expect(find.text('Arrear Calc'), findsOneWidget);
       expect(find.text('Bonus Tracker'), findsOneWidget);
-      await tester.drag(find.byType(ListView).first, const Offset(0, -250));
+      expect(find.text('TA/DA Tour Bill'), findsOneWidget);
+      await tester.drag(find.byType(ListView).first, const Offset(0, -280));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Age & Service'));
       await tester.pumpAndSettle();
       expect(find.text('Age Calculator'), findsOneWidget);
       await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
-      await tester.drag(find.byType(ListView).first, const Offset(0, -850));
+      await tester.drag(find.byType(ListView).first, const Offset(0, -320));
       await tester.pumpAndSettle();
       expect(find.text('Holidays (Govt/Org)'), findsOneWidget);
-      expect(find.text('TA/DA Tour Bill'), findsOneWidget);
       expect(find.text('Document Vault'), findsOneWidget);
 
       // Verify custom institution/university holiday calendar (Add & Sample Preset)
       await tester.tap(find.text('Holidays (Govt/Org)'));
       await tester.pumpAndSettle();
-      expect(find.text('Holiday Calendar (Govt & Institution)'), findsOneWidget);
+      expect(
+        find.text('Holiday Calendar (Govt & Institution)'),
+        findsOneWidget,
+      );
       await tester.tap(find.text('Load Sample University Calendar'));
       await tester.pumpAndSettle();
       expect(find.text('National University Foundation Day'), findsOneWidget);
@@ -146,7 +166,7 @@ void main() {
       // Verify upgraded AppUpdateDialog modal via Settings update banner
       await tester.tap(find.byIcon(Icons.tune_rounded));
       await tester.pumpAndSettle();
-      await tester.drag(find.byType(ListView).last, const Offset(0, -300));
+      await tester.drag(find.byType(ListView).last, const Offset(0, -560));
       await tester.pumpAndSettle();
       await tester.tap(find.text('New App Update Available'));
       await tester.pumpAndSettle();
@@ -200,6 +220,9 @@ void main() {
       await tester.ensureVisible(toggle);
       await tester.tap(toggle);
       await tester.pumpAndSettle();
+      expect(find.text('Deactivate Account?'), findsOneWidget);
+      await tester.tap(find.text('Deactivate'));
+      await tester.pumpAndSettle();
 
       // Sign out and attempt to sign in as Demo Employee
       await tester.tap(find.byIcon(Icons.logout_rounded));
@@ -213,6 +236,118 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Employee Dashboard'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Redesigned dashboard handles small viewport, Bangla mode, and Quick Actions cleanly',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      SharedPreferences.setMockInitialValues({});
+      final localStorage = await LocalStorageService.create();
+      final repo = EmployeeRepository(
+        localStorage: localStorage,
+        firebaseReady: false,
+      );
+
+      await tester.pumpWidget(EmployeerApp(repository: repo));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Demo Employee'));
+      await tester.tap(find.text('Demo Employee'));
+      await tester.pumpAndSettle();
+
+      // Verify Quick Action Pay Scale opens real sheet cleanly
+      await tester.tap(find.text('Pay Scale'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Bangladesh Pay Scale (2015 & 9th Scale 2026)'),
+        findsOneWidget,
+      );
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      // Switch to Bangla and verify Career Progress & Pension card render cleanly
+      await tester.tap(find.text('EN | বাং'));
+      await tester.pumpAndSettle();
+      expect(find.text('মাসিক নিট বেতন'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('চাকরি জীবনের অগ্রগতি').first,
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('চাকরি জীবনের অগ্রগতি'), findsWidgets);
+      await tester.scrollUntilVisible(
+        find.text('সম্ভাব্য পেনশন ও গ্র্যাচুইটি'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('সম্ভাব্য পেনশন ও গ্র্যাচুইটি'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Redesigned Settings screen renders profile, theme previews, color swatches, language cards, updates and logout sheet',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final localStorage = await LocalStorageService.create();
+      final repo = EmployeeRepository(
+        localStorage: localStorage,
+        firebaseReady: false,
+      );
+
+      await tester.pumpWidget(EmployeerApp(repository: repo));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Demo Employee'));
+      await tester.tap(find.text('Demo Employee'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.tune_rounded));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Settings'), findsOneWidget);
+      expect(find.text('Edit Profile & Salary'), findsOneWidget);
+
+      // Select Royal Indigo swatch and verify label updates
+      await tester.drag(find.byType(ListView).last, const Offset(0, -250));
+      await tester.pumpAndSettle();
+      expect(find.text('Selected color: Emerald Green'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Royal Indigo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Selected color: Royal Indigo'), findsOneWidget);
+
+      // Switch to Bangla via LanguageSelectorCard and verify localized text
+      await tester.drag(find.byType(ListView).last, const Offset(0, -250));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('বাংলা'));
+      await tester.pumpAndSettle();
+      expect(find.text('সেটিংস'), findsOneWidget);
+
+      // Switch back to English and verify App Updates + Sign Out Confirmation Sheet
+      await tester.tap(find.text('English (Default)'));
+      await tester.pumpAndSettle();
+
+      await tester.drag(find.byType(ListView).last, const Offset(0, -450));
+      await tester.pumpAndSettle();
+      expect(find.text('App Version & Updates'), findsOneWidget);
+      expect(
+        find.textContaining('v${AppUpdateInfo.currentAppVersion}'),
+        findsWidgets,
+      );
+
+      await tester.tap(find.text('Sign Out'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sign Out of Account?'), findsOneWidget);
+
+      // Confirm sign out inside sheet
+      await tester.tap(find.text('Sign Out').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Service Companion'), findsOneWidget);
     },
   );
 }

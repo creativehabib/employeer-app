@@ -19,7 +19,9 @@ class PayslipPdfService {
   }) async {
     final doc = pw.Document();
     final monthLabel = DateFormat('MMMM yyyy').format(payslip.monthDate);
-    final generatedOn = DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now());
+    final generatedOn = DateFormat(
+      'dd MMM yyyy, hh:mm a',
+    ).format(DateTime.now());
 
     doc.addPage(
       pw.Page(
@@ -79,11 +81,26 @@ class PayslipPdfService {
               child: pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
-                  _infoRow('Employee Name', _asciiSafe(profile.fullName, fallback: 'Employee')),
+                  _infoRow(
+                    'Employee Name',
+                    _asciiSafe(profile.fullName, fallback: 'Employee'),
+                  ),
                   _infoRow('Email', profile.email),
-                  _infoRow('Designation', _asciiSafe(profile.designation, fallback: 'Staff')),
-                  _infoRow('Organization', _asciiSafe(profile.organizationName, fallback: 'Organization')),
-                  _infoRow('Category / Grade', '${profile.organizationType.labelEn} | Grade ${profile.payGrade == 0 ? 'Custom' : profile.payGrade}'),
+                  _infoRow(
+                    'Designation',
+                    _asciiSafe(profile.designation, fallback: 'Staff'),
+                  ),
+                  _infoRow(
+                    'Organization',
+                    _asciiSafe(
+                      profile.organizationName,
+                      fallback: 'Organization',
+                    ),
+                  ),
+                  _infoRow(
+                    'Category / Grade',
+                    '${profile.organizationType.labelEn} | Grade ${profile.payGrade == 0 ? 'Custom' : profile.payGrade}',
+                  ),
                 ],
               ),
             ),
@@ -105,13 +122,19 @@ class PayslipPdfService {
             ),
             _tableRow('Medical Allowance', _bdt(payslip.medicalAllowance)),
             if (payslip.educationAllowance > 0)
-              _tableRow('Education Allowance', _bdt(payslip.educationAllowance)),
+              _tableRow(
+                'Education Allowance',
+                _bdt(payslip.educationAllowance),
+              ),
             if (payslip.tiffinAllowance > 0)
               _tableRow('Tiffin Allowance', _bdt(payslip.tiffinAllowance)),
             if (payslip.mobileAllowance > 0)
               _tableRow('Mobile Allowance', _bdt(payslip.mobileAllowance)),
             if (payslip.specialBenefitAllowance > 0)
-              _tableRow('Special Benefit Allowance', _bdt(payslip.specialBenefitAllowance)),
+              _tableRow(
+                'Special Benefit Allowance',
+                _bdt(payslip.specialBenefitAllowance),
+              ),
             if (payslip.otherAllowance > 0)
               _tableRow('Other Allowance', _bdt(payslip.otherAllowance)),
             _summaryRow('Gross Salary', _bdt(payslip.grossSalary), '#E6F3F0'),
@@ -138,13 +161,14 @@ class PayslipPdfService {
               ),
             for (final l in payslip.loanLines)
               _tableRow(
-                _asciiSafe(
-                  '${l.label} (Loan EMI)',
-                  fallback: 'Loan EMI',
-                ),
+                _asciiSafe('${l.label} (Loan EMI)', fallback: 'Loan EMI'),
                 _bdt(l.amount),
               ),
-            _summaryRow('Total Deductions', _bdt(payslip.totalDeductions), '#FDECEA'),
+            _summaryRow(
+              'Total Deductions',
+              _bdt(payslip.totalDeductions),
+              '#FDECEA',
+            ),
             pw.SizedBox(height: 20),
             pw.Container(
               padding: const pw.EdgeInsets.all(16),
@@ -178,7 +202,10 @@ class PayslipPdfService {
             pw.Divider(color: PdfColors.grey300),
             pw.Text(
               'Generated on $generatedOn | Service Companion App',
-              style: const pw.TextStyle(color: PdfColors.grey600, fontSize: 9.5),
+              style: const pw.TextStyle(
+                color: PdfColors.grey600,
+                fontSize: 9.5,
+              ),
             ),
           ],
         ),
@@ -195,7 +222,9 @@ class PayslipPdfService {
     required MonthlyPayslip jan2028Slip,
   }) async {
     final doc = pw.Document();
-    final generatedOn = DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now());
+    final generatedOn = DateFormat(
+      'dd MMM yyyy, hh:mm a',
+    ).format(DateTime.now());
     final hasPre2026 =
         profile.pre2026Basic != null && profile.pre2026Basic! > 0;
     final ibas = hasPre2026
@@ -205,17 +234,20 @@ class PayslipPdfService {
           )
         : null;
 
-    final phase1Basic = ibas?.phase1Jul2026Payable ??
+    final phase1Basic =
+        ibas?.phase1Jul2026Payable ??
         ServiceCalculator.effectiveBasicSalary(
           profile,
           now: DateTime(2026, 7, 1),
         );
-    final phase2Basic = ibas?.phase2Jan2027Payable ??
+    final phase2Basic =
+        ibas?.phase2Jan2027Payable ??
         ServiceCalculator.effectiveBasicSalary(
           profile,
           now: DateTime(2027, 1, 1),
         );
-    final phase3Basic = ibas?.phase3Jul2027Base ??
+    final phase3Basic =
+        ibas?.phase3Jul2027Base ??
         BdPayScaleData.phased2026Breakdown(
           base2015Basic: profile.basicSalary,
           payGrade: profile.payGrade,
@@ -224,7 +256,8 @@ class PayslipPdfService {
           anchorDate: profile.createdAt ?? profile.joiningDate,
           pre2026Basic: profile.pre2026Basic,
         ).fullTargetBasic;
-    final jul2027IncBasic = ibas?.jul2027WithIncrement ??
+    final jul2027IncBasic =
+        ibas?.jul2027WithIncrement ??
         ServiceCalculator.effectiveBasicSalary(
           profile,
           now: DateTime(2027, 7, 1),
@@ -288,10 +321,25 @@ class PayslipPdfService {
               child: pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
-                  _infoRow('Employee Name', _asciiSafe(profile.fullName, fallback: 'Employee')),
-                  _infoRow('Designation', _asciiSafe(profile.designation, fallback: 'Staff')),
-                  _infoRow('Organization', _asciiSafe(profile.organizationName, fallback: 'Organization')),
-                  _infoRow('Pay Grade / Posting Area', 'Grade ${profile.payGrade} | ${profile.postingArea.labelEn}'),
+                  _infoRow(
+                    'Employee Name',
+                    _asciiSafe(profile.fullName, fallback: 'Employee'),
+                  ),
+                  _infoRow(
+                    'Designation',
+                    _asciiSafe(profile.designation, fallback: 'Staff'),
+                  ),
+                  _infoRow(
+                    'Organization',
+                    _asciiSafe(
+                      profile.organizationName,
+                      fallback: 'Organization',
+                    ),
+                  ),
+                  _infoRow(
+                    'Pay Grade / Posting Area',
+                    'Grade ${profile.payGrade} | ${profile.postingArea.labelEn}',
+                  ),
                 ],
               ),
             ),
@@ -307,16 +355,38 @@ class PayslipPdfService {
             pw.SizedBox(height: 6),
             _tableHeader('Fixation Stage', 'Amount'),
             if (ibas != null) ...[
-              _tableRow('1) Basic Pay on 30-06-2026 (2015 Scale)', _bdt(ibas.basicOn30Jun2026)),
-              _tableRow('2) 2015 Grade Start & Difference [1 - 2]', '${_bdt(ibas.oldGradeStart)} (Diff ${_bdt(ibas.difference)})'),
-              _tableRow('3) 2026 Grade Start & Combined Amount', '${_bdt(ibas.newGradeStart)} (Total ${_bdt(ibas.combined)})'),
-              _tableRow('4) 9th Scale Step & Jul 2026 Inc', '${_bdt(ibas.newScaleMatchingStep)} (+${_bdt(ibas.jul2026IncrementAmount)})'),
+              _tableRow(
+                '1) Basic Pay on 30-06-2026 (2015 Scale)',
+                _bdt(ibas.basicOn30Jun2026),
+              ),
+              _tableRow(
+                '2) 2015 Grade Start & Difference [1 - 2]',
+                '${_bdt(ibas.oldGradeStart)} (Diff ${_bdt(ibas.difference)})',
+              ),
+              _tableRow(
+                '3) 2026 Grade Start & Combined Amount',
+                '${_bdt(ibas.newGradeStart)} (Total ${_bdt(ibas.combined)})',
+              ),
+              _tableRow(
+                '4) 9th Scale Step & Jul 2026 Inc',
+                '${_bdt(ibas.newScaleMatchingStep)} (+${_bdt(ibas.jul2026IncrementAmount)})',
+              ),
               _tableRow('5) Total Phased Hike Gap', _bdt(ibas.totalHikeGap)),
             ],
-            _tableRow('01-07-2026 Payable Basic (Phase 1 + Jul Inc)', _bdt(phase1Basic)),
+            _tableRow(
+              '01-07-2026 Payable Basic (Phase 1 + Jul Inc)',
+              _bdt(phase1Basic),
+            ),
             _tableRow('01-01-2027 Payable Basic (Phase 2)', _bdt(phase2Basic)),
-            _tableRow('01-07-2027 Phase 3 Base (100% Scale)', _bdt(phase3Basic)),
-            _summaryRow('01-07-2027 Basic with Annual Increment', _bdt(jul2027IncBasic), '#E6F3F0'),
+            _tableRow(
+              '01-07-2027 Phase 3 Base (100% Scale)',
+              _bdt(phase3Basic),
+            ),
+            _summaryRow(
+              '01-07-2027 Basic with Annual Increment',
+              _bdt(jul2027IncBasic),
+              '#E6F3F0',
+            ),
             pw.SizedBox(height: 14),
             pw.Text(
               'FULL PAY & ALLOWANCES (AT A GLANCE - JAN 2028)',
@@ -328,25 +398,53 @@ class PayslipPdfService {
             ),
             pw.SizedBox(height: 6),
             _tableHeader('Component', 'Amount'),
-            _tableRow('Full Basic Pay (Jan 2028)', _bdt(jan2028Slip.basicSalary)),
+            _tableRow(
+              'Full Basic Pay (Jan 2028)',
+              _bdt(jan2028Slip.basicSalary),
+            ),
             _tableRow(
               'House Rent Allowance (${jan2028Slip.houseRentPercent.toStringAsFixed(0)}%)',
               _bdt(jan2028Slip.houseRentAllowance),
             ),
-            _tableRow('Medical Allowance (Sec 13)', _bdt(jan2028Slip.medicalAllowance)),
-            _tableRow('Tiffin Allowance (Grades 11-20)', _bdt(jan2028Slip.tiffinAllowance)),
+            _tableRow(
+              'Medical Allowance (Sec 13)',
+              _bdt(jan2028Slip.medicalAllowance),
+            ),
+            _tableRow(
+              'Tiffin Allowance (Grades 11-20)',
+              _bdt(jan2028Slip.tiffinAllowance),
+            ),
             _tableRow('Mobile Allowance', _bdt(jan2028Slip.mobileAllowance)),
-            _tableRow('Education Allowance', _bdt(jan2028Slip.educationAllowance)),
+            _tableRow(
+              'Education Allowance',
+              _bdt(jan2028Slip.educationAllowance),
+            ),
             if (jan2028Slip.otherAllowance > 0)
               _tableRow('Other Allowance', _bdt(jan2028Slip.otherAllowance)),
-            _summaryRow('GROSS MONTHLY SALARY (JAN 2028)', _bdt(jan2028Slip.grossSalary), '#D6F5E8'),
+            _summaryRow(
+              'GROSS MONTHLY SALARY (JAN 2028)',
+              _bdt(jan2028Slip.grossSalary),
+              '#D6F5E8',
+            ),
             pw.Spacer(),
             pw.Divider(color: PdfColors.grey300),
             pw.Row(
               mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
               children: [
-                pw.Text('Generated: $generatedOn', style: const pw.TextStyle(color: PdfColors.grey600, fontSize: 9)),
-                pw.Text('National Pay Scale 2026 Official Projection', style: const pw.TextStyle(color: PdfColors.grey600, fontSize: 9)),
+                pw.Text(
+                  'Generated: $generatedOn',
+                  style: const pw.TextStyle(
+                    color: PdfColors.grey600,
+                    fontSize: 9,
+                  ),
+                ),
+                pw.Text(
+                  'National Pay Scale 2026 Official Projection',
+                  style: const pw.TextStyle(
+                    color: PdfColors.grey600,
+                    fontSize: 9,
+                  ),
+                ),
               ],
             ),
           ],
@@ -363,14 +461,17 @@ class PayslipPdfService {
     required EmployeeProfile profile,
     required DateTime fromMonth,
     required DateTime toMonth,
-    required List<({
-      DateTime month,
-      double dueBasic,
-      double drawnBasic,
-      double basicDiff,
-      double allowanceDiff,
-      double monthArrear,
-    })> rows,
+    required List<
+      ({
+        DateTime month,
+        double dueBasic,
+        double drawnBasic,
+        double basicDiff,
+        double allowanceDiff,
+        double monthArrear,
+      })
+    >
+    rows,
     required double totalBasicArrear,
     required double totalAllowanceArrear,
     required double totalArrear,
@@ -378,7 +479,9 @@ class PayslipPdfService {
     final doc = pw.Document();
     final periodLabel =
         '${DateFormat('MMM yyyy').format(fromMonth)} - ${DateFormat('MMM yyyy').format(toMonth)}';
-    final generatedOn = DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now());
+    final generatedOn = DateFormat(
+      'dd MMM yyyy, hh:mm a',
+    ).format(DateTime.now());
 
     doc.addPage(
       pw.MultiPage(
@@ -436,10 +539,25 @@ class PayslipPdfService {
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
-                _infoRow('Employee Name', _asciiSafe(profile.fullName, fallback: 'Employee')),
-                _infoRow('Designation', _asciiSafe(profile.designation, fallback: 'Staff')),
-                _infoRow('Organization', _asciiSafe(profile.organizationName, fallback: 'Organization')),
-                _infoRow('Pay Grade / Area', 'Grade ${profile.payGrade} | ${profile.postingArea.labelEn}'),
+                _infoRow(
+                  'Employee Name',
+                  _asciiSafe(profile.fullName, fallback: 'Employee'),
+                ),
+                _infoRow(
+                  'Designation',
+                  _asciiSafe(profile.designation, fallback: 'Staff'),
+                ),
+                _infoRow(
+                  'Organization',
+                  _asciiSafe(
+                    profile.organizationName,
+                    fallback: 'Organization',
+                  ),
+                ),
+                _infoRow(
+                  'Pay Grade / Area',
+                  'Grade ${profile.payGrade} | ${profile.postingArea.labelEn}',
+                ),
               ],
             ),
           ),
@@ -480,7 +598,9 @@ class PayslipPdfService {
     required double totalClaim,
   }) async {
     final doc = pw.Document();
-    final generatedOn = DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now());
+    final generatedOn = DateFormat(
+      'dd MMM yyyy, hh:mm a',
+    ).format(DateTime.now());
 
     doc.addPage(
       pw.Page(
@@ -540,17 +660,38 @@ class PayslipPdfService {
               child: pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
-                  _infoRow('Employee Name', _asciiSafe(profile.fullName, fallback: 'Employee')),
-                  _infoRow('Designation', _asciiSafe(profile.designation, fallback: 'Staff')),
-                  _infoRow('Organization', _asciiSafe(profile.organizationName, fallback: 'Organization')),
-                  _infoRow('Pay Grade', 'Grade ${profile.payGrade} (${isCityCorp ? 'City Corp' : 'General'})'),
+                  _infoRow(
+                    'Employee Name',
+                    _asciiSafe(profile.fullName, fallback: 'Employee'),
+                  ),
+                  _infoRow(
+                    'Designation',
+                    _asciiSafe(profile.designation, fallback: 'Staff'),
+                  ),
+                  _infoRow(
+                    'Organization',
+                    _asciiSafe(
+                      profile.organizationName,
+                      fallback: 'Organization',
+                    ),
+                  ),
+                  _infoRow(
+                    'Pay Grade',
+                    'Grade ${profile.payGrade} (${isCityCorp ? 'City Corp' : 'General'})',
+                  ),
                 ],
               ),
             ),
             pw.SizedBox(height: 14),
             _tableHeader('Tour Expense Item', 'Amount'),
-            _tableRow('Daily Allowance ($haltDays days x ${_bdt(daRate)})', _bdt(totalDa)),
-            _tableRow('Travel Mileage (${distanceKm.toStringAsFixed(0)} km)', _bdt(travelTa)),
+            _tableRow(
+              'Daily Allowance ($haltDays days x ${_bdt(daRate)})',
+              _bdt(totalDa),
+            ),
+            _tableRow(
+              'Travel Mileage (${distanceKm.toStringAsFixed(0)} km)',
+              _bdt(travelTa),
+            ),
             _tableRow('Admissible Hotel Accommodation', _bdt(hotelClaim)),
             _summaryRow('TOTAL CLAIMABLE TA / DA', _bdt(totalClaim), '#D6F5E8'),
             pw.Spacer(),
@@ -585,8 +726,14 @@ class PayslipPdfService {
       child: pw.Row(
         mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
         children: [
-          pw.Text(label, style: const pw.TextStyle(color: PdfColors.grey700, fontSize: 10.5)),
-          pw.Text(value, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10.5)),
+          pw.Text(
+            label,
+            style: const pw.TextStyle(color: PdfColors.grey700, fontSize: 10.5),
+          ),
+          pw.Text(
+            value,
+            style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10.5),
+          ),
         ],
       ),
     );
@@ -599,8 +746,14 @@ class PayslipPdfService {
       child: pw.Row(
         mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
         children: [
-          pw.Text(left, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10.5)),
-          pw.Text(right, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10.5)),
+          pw.Text(
+            left,
+            style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10.5),
+          ),
+          pw.Text(
+            right,
+            style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10.5),
+          ),
         ],
       ),
     );
@@ -629,8 +782,14 @@ class PayslipPdfService {
       child: pw.Row(
         mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
         children: [
-          pw.Text(left, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11)),
-          pw.Text(right, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11)),
+          pw.Text(
+            left,
+            style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11),
+          ),
+          pw.Text(
+            right,
+            style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11),
+          ),
         ],
       ),
     );

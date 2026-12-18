@@ -35,18 +35,12 @@ class AuthViewModel extends ChangeNotifier {
     }
   }
 
-  Future<bool> signIn({
-    required String email,
-    required String password,
-  }) async {
+  Future<bool> signIn({required String email, required String password}) async {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
     try {
-      _currentUser = await _repository.signIn(
-        email: email,
-        password: password,
-      );
+      _currentUser = await _repository.signIn(email: email, password: password);
       return true;
     } on AuthException catch (e) {
       _errorMessage = e.messageBn;
@@ -94,6 +88,22 @@ class AuthViewModel extends ChangeNotifier {
     } catch (e) {
       _errorMessage = 'ভেরিফিকেশন ইমেইল পাঠানো যায়নি: $e';
       notifyListeners();
+    }
+  }
+
+  Future<bool> sendPasswordResetEmail(String email) async {
+    _errorMessage = null;
+    try {
+      await _repository.sendPasswordResetEmail(email);
+      return true;
+    } on AuthException catch (e) {
+      _errorMessage = e.messageBn;
+      notifyListeners();
+      return false;
+    } catch (e) {
+      _errorMessage = 'পাসওয়ার্ড রিসেট ইমেইল পাঠানো যায়নি: $e';
+      notifyListeners();
+      return false;
     }
   }
 

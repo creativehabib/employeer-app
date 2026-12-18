@@ -84,10 +84,7 @@ class _EmployeerAppState extends State<EmployeerApp> {
       builder: (context, _) {
         final preset = _themeController.colorPreset;
         return MaterialApp(
-          title: _languageController.tr(
-            'Service Companion',
-            'চাকরিজীবী সাথী',
-          ),
+          title: _languageController.tr('Service Companion', 'চাকরিজীবী সাথী'),
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light(preset),
           darkTheme: AppTheme.dark(preset),
@@ -100,9 +97,7 @@ class _EmployeerAppState extends State<EmployeerApp> {
 
   Widget _buildHome() {
     if (_authViewModel.isLoading && !_authViewModel.isAuthenticated) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     final user = _authViewModel.currentUser;

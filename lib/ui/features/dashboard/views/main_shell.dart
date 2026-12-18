@@ -11,6 +11,7 @@ import 'package:employeer_app/ui/features/auth/view_models/auth_view_model.dart'
 import 'package:employeer_app/ui/features/auth/views/profile_setup_screen.dart';
 import 'package:employeer_app/ui/features/dashboard/view_models/employee_view_model.dart';
 import 'package:employeer_app/ui/features/dashboard/views/dashboard_screen.dart';
+import 'package:employeer_app/ui/features/dashboard/widgets/custom_bottom_navigation_bar.dart';
 import 'package:employeer_app/ui/features/leaves/views/leaves_screen.dart';
 import 'package:employeer_app/ui/features/payslip/views/payslip_screen.dart';
 import 'package:employeer_app/ui/features/settings/views/settings_screen.dart';
@@ -114,8 +115,10 @@ class _MainShellState extends State<MainShell> {
           languageController: widget.languageController,
           onSave: (updated) async {
             final res = await _employeeVm.updateProfile(updated);
-            await widget.authViewModel
-                .updateSessionProfile(updated, persist: false);
+            await widget.authViewModel.updateSessionProfile(
+              updated,
+              persist: false,
+            );
             return res;
           },
         ),
@@ -140,10 +143,7 @@ class _MainShellState extends State<MainShell> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([
-        widget.languageController,
-        _employeeVm,
-      ]),
+      listenable: Listenable.merge([widget.languageController, _employeeVm]),
       builder: (context, _) {
         final lang = widget.languageController;
         final isAdmin = widget.profile.isAdmin;
@@ -167,54 +167,15 @@ class _MainShellState extends State<MainShell> {
             languageController: lang,
             themeController: widget.themeController,
             onOpenProfile: _openProfileSetup,
+            onOpenSettings: _openSettings,
+            onSignOut: widget.authViewModel.signOut,
             onNavigateTab: (index) => setState(() => _selectedIndex = index),
           ),
-          PayslipScreen(
-            viewModel: _employeeVm,
-            languageController: lang,
-          ),
-          LeavesScreen(
-            viewModel: _employeeVm,
-            languageController: lang,
-          ),
-          ToolsScreen(
-            viewModel: _employeeVm,
-            languageController: lang,
-          ),
+          PayslipScreen(viewModel: _employeeVm, languageController: lang),
+          LeavesScreen(viewModel: _employeeVm, languageController: lang),
+          ToolsScreen(viewModel: _employeeVm, languageController: lang),
           if (isAdmin)
-            AdminPanelScreen(
-              viewModel: _employeeVm,
-              languageController: lang,
-            ),
-        ];
-
-        final destinations = <NavigationDestination>[
-          NavigationDestination(
-            icon: const Icon(Icons.space_dashboard_outlined),
-            selectedIcon: const Icon(Icons.space_dashboard_rounded),
-            label: lang.tr('Dashboard', 'ড্যাশবোর্ড'),
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.receipt_long_outlined),
-            selectedIcon: const Icon(Icons.receipt_long_rounded),
-            label: lang.tr('Payslip', 'পে-স্লিপ'),
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.event_available_outlined),
-            selectedIcon: const Icon(Icons.event_available_rounded),
-            label: lang.tr('Leaves', 'ছুটি'),
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.auto_awesome_mosaic_outlined),
-            selectedIcon: const Icon(Icons.auto_awesome_mosaic_rounded),
-            label: lang.tr('Tools', 'টুলস'),
-          ),
-          if (isAdmin)
-            NavigationDestination(
-              icon: const Icon(Icons.admin_panel_settings_outlined),
-              selectedIcon: const Icon(Icons.admin_panel_settings_rounded),
-              label: lang.tr('Admin', 'অ্যাডমিন'),
-            ),
+            AdminPanelScreen(viewModel: _employeeVm, languageController: lang),
         ];
 
         final titles = [
@@ -228,36 +189,46 @@ class _MainShellState extends State<MainShell> {
         final safeIndex = _selectedIndex.clamp(0, pages.length - 1);
 
         return Scaffold(
-          appBar: AppBar(
-            title: Text(titles[safeIndex]),
-            actions: [
-              LanguageToggleButton(controller: lang),
-              const SizedBox(width: 4),
-              Stack(
-                children: [
-                  IconButton(
-                    tooltip: lang.tr('Settings', 'সেটিংস'),
-                    onPressed: _openSettings,
-                    icon: const Icon(Icons.tune_rounded),
+          appBar: safeIndex == 0
+              ? null
+              : AppBar(
+                  title: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(titles[safeIndex]),
                   ),
-                  if (_employeeVm.hasAppUpdate)
-                    const Positioned(
-                      right: 10,
-                      top: 10,
-                      child: CircleAvatar(
-                        radius: 4.5,
-                        backgroundColor: AppTheme.accentGold,
-                      ),
+                  bottom: PreferredSize(
+                    preferredSize: const Size.fromHeight(1),
+                    child: Divider(height: 1, color: context.tokens.border),
+                  ),
+                  actions: [
+                    LanguageToggleButton(controller: lang),
+                    const SizedBox(width: 4),
+                    Stack(
+                      children: [
+                        IconButton(
+                          tooltip: lang.tr('Settings', 'সেটিংস'),
+                          onPressed: _openSettings,
+                          icon: const Icon(Icons.tune_rounded),
+                        ),
+                        if (_employeeVm.hasAppUpdate)
+                          Positioned(
+                            right: 10,
+                            top: 10,
+                            child: CircleAvatar(
+                              radius: 4.5,
+                              backgroundColor: context.tokens.warning,
+                            ),
+                          ),
+                      ],
                     ),
-                ],
-              ),
-              IconButton(
-                tooltip: lang.tr('Sign Out', 'লগআউট'),
-                onPressed: widget.authViewModel.signOut,
-                icon: const Icon(Icons.logout_rounded),
-              ),
-            ],
-          ),
+                    IconButton(
+                      tooltip: lang.tr('Sign Out', 'লগআউট'),
+                      onPressed: widget.authViewModel.signOut,
+                      icon: const Icon(Icons.logout_rounded),
+                    ),
+                  ],
+                ),
           body: Column(
             children: [
               if (_employeeVm.profileSyncError != null)
@@ -301,79 +272,12 @@ class _MainShellState extends State<MainShell> {
               ),
             ],
           ),
-          bottomNavigationBar: SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surface,
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .outlineVariant
-                        .withValues(alpha: 0.45),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(
-                        alpha: Theme.of(context).brightness == Brightness.dark
-                            ? 0.35
-                            : 0.08,
-                      ),
-                      blurRadius: 18,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: NavigationBarTheme(
-                  data: NavigationBarThemeData(
-                    height: 68,
-                    elevation: 0,
-                    backgroundColor: Colors.transparent,
-                    indicatorColor: widget.themeController.colorPreset.primary
-                        .withValues(alpha: 0.14),
-                    indicatorShape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    iconTheme: WidgetStateProperty.resolveWith((states) {
-                      final selected = states.contains(WidgetState.selected);
-                      return IconThemeData(
-                        size: selected ? 24 : 22,
-                        color: selected
-                            ? widget.themeController.colorPreset.primary
-                            : Theme.of(context)
-                                .colorScheme
-                                .onSurface
-                                .withValues(alpha: 0.68),
-                      );
-                    }),
-                    labelTextStyle: WidgetStateProperty.resolveWith((states) {
-                      final selected = states.contains(WidgetState.selected);
-                      return TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                        color: selected
-                            ? widget.themeController.colorPreset.primary
-                            : Theme.of(context)
-                                .colorScheme
-                                .onSurface
-                                .withValues(alpha: 0.72),
-                      );
-                    }),
-                  ),
-                  child: NavigationBar(
-                    selectedIndex: safeIndex,
-                    labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-                    onDestinationSelected: (i) =>
-                        setState(() => _selectedIndex = i),
-                    destinations: destinations,
-                  ),
-                ),
-              ),
-            ),
+          bottomNavigationBar: CustomBottomNavigationBar(
+            selectedIndex: safeIndex,
+            isAdmin: isAdmin,
+            lang: lang,
+            preset: widget.themeController.colorPreset,
+            onDestinationSelected: (i) => setState(() => _selectedIndex = i),
           ),
         );
       },

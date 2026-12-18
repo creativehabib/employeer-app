@@ -60,8 +60,10 @@ class BnFormatters {
   static String takaExact(num amount, {bool isBn = true}) {
     final roundedCents = (amount * 100).round();
     final hasCents = roundedCents % 100 != 0;
-    final formatted = NumberFormat(hasCents ? '#,##0.00' : '#,##0', 'en_US')
-        .format(roundedCents / 100.0);
+    final formatted = NumberFormat(
+      hasCents ? '#,##0.00' : '#,##0',
+      'en_US',
+    ).format(roundedCents / 100.0);
     return isBn ? '৳${toBanglaDigits(formatted)}' : '৳$formatted';
   }
 

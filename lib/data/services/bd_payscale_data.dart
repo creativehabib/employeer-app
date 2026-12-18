@@ -179,7 +179,11 @@ class BdPayScaleData {
     ),
   ];
 
-  static PayScaleGrade gradeByNumber(int grade, {double customBasic = 20000, double customRate = 5.0}) {
+  static PayScaleGrade gradeByNumber(
+    int grade, {
+    double customBasic = 20000,
+    double customRate = 5.0,
+  }) {
     if (grade == 0) {
       return PayScaleGrade(
         grade: 0,
@@ -218,29 +222,29 @@ class BdPayScaleData {
         payGrade > 0) {
       final double pct = switch (payGrade) {
         >= 16 => switch (area) {
-            PostingArea.dhakaCity => 60.0,
-            PostingArea.otherCity => 50.0,
-            PostingArea.otherArea => 40.0,
-            PostingArea.custom => customPercent,
-          },
+          PostingArea.dhakaCity => 60.0,
+          PostingArea.otherCity => 50.0,
+          PostingArea.otherArea => 40.0,
+          PostingArea.custom => customPercent,
+        },
         >= 10 => switch (area) {
-            PostingArea.dhakaCity => 50.0,
-            PostingArea.otherCity => 40.0,
-            PostingArea.otherArea => 35.0,
-            PostingArea.custom => customPercent,
-          },
+          PostingArea.dhakaCity => 50.0,
+          PostingArea.otherCity => 40.0,
+          PostingArea.otherArea => 35.0,
+          PostingArea.custom => customPercent,
+        },
         >= 5 => switch (area) {
-            PostingArea.dhakaCity => 45.0,
-            PostingArea.otherCity => 35.0,
-            PostingArea.otherArea => 30.0,
-            PostingArea.custom => customPercent,
-          },
+          PostingArea.dhakaCity => 45.0,
+          PostingArea.otherCity => 35.0,
+          PostingArea.otherArea => 30.0,
+          PostingArea.custom => customPercent,
+        },
         _ => switch (area) {
-            PostingArea.dhakaCity => 40.0,
-            PostingArea.otherCity => 30.0,
-            PostingArea.otherArea => 25.0,
-            PostingArea.custom => customPercent,
-          },
+          PostingArea.dhakaCity => 40.0,
+          PostingArea.otherCity => 30.0,
+          PostingArea.otherArea => 25.0,
+          PostingArea.custom => customPercent,
+        },
       };
       return (
         percent: pct,
@@ -250,31 +254,28 @@ class BdPayScaleData {
 
     final (double pct, double minFloor) = switch (area) {
       PostingArea.dhakaCity => switch (basicSalary) {
-          <= 9700 => (65.0, 5600.0),
-          <= 16000 => (60.0, 6400.0),
-          <= 35500 => (55.0, 9600.0),
-          _ => (50.0, 19500.0),
-        },
+        <= 9700 => (65.0, 5600.0),
+        <= 16000 => (60.0, 6400.0),
+        <= 35500 => (55.0, 9600.0),
+        _ => (50.0, 19500.0),
+      },
       PostingArea.otherCity => switch (basicSalary) {
-          <= 9700 => (55.0, 5000.0),
-          <= 16000 => (50.0, 5400.0),
-          <= 35500 => (45.0, 8000.0),
-          _ => (40.0, 16000.0),
-        },
+        <= 9700 => (55.0, 5000.0),
+        <= 16000 => (50.0, 5400.0),
+        <= 35500 => (45.0, 8000.0),
+        _ => (40.0, 16000.0),
+      },
       PostingArea.otherArea => switch (basicSalary) {
-          <= 9700 => (50.0, 4500.0),
-          <= 16000 => (45.0, 4800.0),
-          <= 35500 => (40.0, 7000.0),
-          _ => (35.0, 13800.0),
-        },
+        <= 9700 => (50.0, 4500.0),
+        <= 16000 => (45.0, 4800.0),
+        <= 35500 => (40.0, 7000.0),
+        _ => (35.0, 13800.0),
+      },
       PostingArea.custom => (customPercent, 0.0),
     };
 
     final computed = (basicSalary * pct / 100.0).roundToDouble();
-    return (
-      percent: pct,
-      amount: computed < minFloor ? minFloor : computed,
-    );
+    return (percent: pct, amount: computed < minFloor ? minFloor : computed);
   }
 
   /// Education allowance: 0 children -> 0, 1 child -> 500, 2+ children -> 1000.
@@ -368,7 +369,9 @@ class BdPayScaleData {
     final target = payScale2026[payGrade];
     final oldGrade = gradeByNumber(payGrade);
     if (target == null) return oldGrade.stages;
-    if (payGrade == 1 || oldGrade.incrementRate <= 0 || oldGrade.totalStages <= 1) {
+    if (payGrade == 1 ||
+        oldGrade.incrementRate <= 0 ||
+        oldGrade.totalStages <= 1) {
       return [target.start];
     }
     final list = <double>[];
@@ -440,7 +443,8 @@ class BdPayScaleData {
     double phase3Jul2027Base,
     double jul2027WithIncrement,
     int phase3Stage1Based,
-  }) calculateIbasFixation({
+  })
+  calculateIbasFixation({
     required int payGrade,
     required double basicOn30Jun2026,
   }) {
@@ -455,7 +459,9 @@ class BdPayScaleData {
     if (step6Idx < 0) step6Idx = stageList.length - 1;
     final step6 = stageList[step6Idx];
 
-    final step7Idx = (step6Idx + 1) < stageList.length ? step6Idx + 1 : step6Idx;
+    final step7Idx = (step6Idx + 1) < stageList.length
+        ? step6Idx + 1
+        : step6Idx;
     final step7 = stageList[step7Idx];
     final jul2026Inc = (step7 - step6).clamp(0.0, double.infinity);
 
@@ -468,11 +474,15 @@ class BdPayScaleData {
     final phase1Jul2026 = basicOn30Jun2026 + phase1Add + jul2026Inc;
     final phase2Add = (hikeGap * (p2 - p1)).roundToDouble();
     final phase2Jan2027 = phase1Jul2026 + phase2Add;
-    final phase3Add = (hikeGap - phase1Add - phase2Add).clamp(0.0, double.infinity);
+    final phase3Add = (hikeGap - phase1Add - phase2Add).clamp(
+      0.0,
+      double.infinity,
+    );
     final phase3Jul2027Base = phase2Jan2027 + phase3Add;
 
-    final jul2027IncIdx =
-        (step7Idx + 1) < stageList.length ? step7Idx + 1 : step7Idx;
+    final jul2027IncIdx = (step7Idx + 1) < stageList.length
+        ? step7Idx + 1
+        : step7Idx;
     final jul2027WithInc = stageList[jul2027IncIdx];
 
     return (
@@ -539,7 +549,8 @@ class BdPayScaleData {
     double phaseFactor,
     int phaseNumber,
     bool allowancesAtPreviousScale,
-  }) phased2026Breakdown({
+  })
+  phased2026Breakdown({
     required double base2015Basic,
     required int payGrade,
     required OrganizationType organizationType,
@@ -628,30 +639,123 @@ class BdPayScaleData {
 
   /// Official Bangladesh Public & Executive Order Holidays (2026–2027)
   /// with categories (`General`, `Executive`, `Religious`).
-  static final List<({
-    DateTime date,
-    String titleEn,
-    String titleBn,
-    String category,
-  })> govtHolidays = [
-    (date: DateTime(2026, 2, 21), titleEn: 'Shaheed Day & Int\'l Mother Language Day', titleBn: 'শহীদ দিবস ও আন্তর্জাতিক মাতৃভাষা দিবস', category: 'General'),
-    (date: DateTime(2026, 3, 21), titleEn: 'Eid-ul-Fitr Holiday', titleBn: 'ঈদুল ফিতর (চাঁদ দেখা সাপেক্ষে)', category: 'Executive'),
-    (date: DateTime(2026, 3, 26), titleEn: 'Independence & National Day', titleBn: 'স্বাধীনতা ও জাতীয় দিবস', category: 'General'),
-    (date: DateTime(2026, 4, 14), titleEn: 'Bengali New Year (Pohela Boishakh)', titleBn: 'বাংলা নববর্ষ (পহেলা বৈশাখ)', category: 'General'),
-    (date: DateTime(2026, 5, 1), titleEn: 'May Day (Labour Day)', titleBn: 'মহান মে দিবস', category: 'General'),
-    (date: DateTime(2026, 5, 28), titleEn: 'Eid-ul-Adha Holiday', titleBn: 'ঈদুল আজহা (চাঁদ দেখা সাপেক্ষে)', category: 'Executive'),
-    (date: DateTime(2026, 8, 5), titleEn: 'July Mass Uprising Day', titleBn: 'জুলাই গণঅভ্যুত্থান দিবস', category: 'General'),
-    (date: DateTime(2026, 10, 21), titleEn: 'Durga Puja (Dashami)', titleBn: 'দুর্গাপূজা (বিজয়া দশমী)', category: 'General'),
-    (date: DateTime(2026, 12, 16), titleEn: 'Victory Day', titleBn: 'মহান বিজয় দিবস', category: 'General'),
-    (date: DateTime(2026, 12, 25), titleEn: 'Christmas Day', titleBn: 'বড়দিন (যিশু খ্রিস্টের জন্মদিন)', category: 'General'),
-    (date: DateTime(2027, 2, 21), titleEn: 'Shaheed Day & Int\'l Mother Language Day', titleBn: 'শহীদ দিবস ও আন্তর্জাতিক মাতৃভাষা দিবস', category: 'General'),
-    (date: DateTime(2027, 3, 10), titleEn: 'Eid-ul-Fitr Holiday', titleBn: 'ঈদুল ফিতর (চাঁদ দেখা সাপেক্ষে)', category: 'Executive'),
-    (date: DateTime(2027, 3, 26), titleEn: 'Independence & National Day', titleBn: 'স্বাধীনতা ও জাতীয় দিবস', category: 'General'),
-    (date: DateTime(2027, 4, 14), titleEn: 'Bengali New Year (Pohela Boishakh)', titleBn: 'বাংলা নববর্ষ (পহেলা বৈশাখ)', category: 'General'),
-    (date: DateTime(2027, 5, 1), titleEn: 'May Day (Labour Day)', titleBn: 'মহান মে দিবস', category: 'General'),
-    (date: DateTime(2027, 5, 17), titleEn: 'Eid-ul-Adha Holiday', titleBn: 'ঈদুল আজহা (চাঁদ দেখা সাপেক্ষে)', category: 'Executive'),
-    (date: DateTime(2027, 8, 5), titleEn: 'July Mass Uprising Day', titleBn: 'জুলাই গণঅভ্যুত্থান দিবস', category: 'General'),
-    (date: DateTime(2027, 12, 16), titleEn: 'Victory Day', titleBn: 'মহান বিজয় দিবস', category: 'General'),
-    (date: DateTime(2027, 12, 25), titleEn: 'Christmas Day', titleBn: 'বড়দিন', category: 'General'),
+  static final List<
+    ({DateTime date, String titleEn, String titleBn, String category})
+  >
+  govtHolidays = [
+    (
+      date: DateTime(2026, 2, 21),
+      titleEn: 'Shaheed Day & Int\'l Mother Language Day',
+      titleBn: 'শহীদ দিবস ও আন্তর্জাতিক মাতৃভাষা দিবস',
+      category: 'General',
+    ),
+    (
+      date: DateTime(2026, 3, 21),
+      titleEn: 'Eid-ul-Fitr Holiday',
+      titleBn: 'ঈদুল ফিতর (চাঁদ দেখা সাপেক্ষে)',
+      category: 'Executive',
+    ),
+    (
+      date: DateTime(2026, 3, 26),
+      titleEn: 'Independence & National Day',
+      titleBn: 'স্বাধীনতা ও জাতীয় দিবস',
+      category: 'General',
+    ),
+    (
+      date: DateTime(2026, 4, 14),
+      titleEn: 'Bengali New Year (Pohela Boishakh)',
+      titleBn: 'বাংলা নববর্ষ (পহেলা বৈশাখ)',
+      category: 'General',
+    ),
+    (
+      date: DateTime(2026, 5, 1),
+      titleEn: 'May Day (Labour Day)',
+      titleBn: 'মহান মে দিবস',
+      category: 'General',
+    ),
+    (
+      date: DateTime(2026, 5, 28),
+      titleEn: 'Eid-ul-Adha Holiday',
+      titleBn: 'ঈদুল আজহা (চাঁদ দেখা সাপেক্ষে)',
+      category: 'Executive',
+    ),
+    (
+      date: DateTime(2026, 8, 5),
+      titleEn: 'July Mass Uprising Day',
+      titleBn: 'জুলাই গণঅভ্যুত্থান দিবস',
+      category: 'General',
+    ),
+    (
+      date: DateTime(2026, 10, 21),
+      titleEn: 'Durga Puja (Dashami)',
+      titleBn: 'দুর্গাপূজা (বিজয়া দশমী)',
+      category: 'General',
+    ),
+    (
+      date: DateTime(2026, 12, 16),
+      titleEn: 'Victory Day',
+      titleBn: 'মহান বিজয় দিবস',
+      category: 'General',
+    ),
+    (
+      date: DateTime(2026, 12, 25),
+      titleEn: 'Christmas Day',
+      titleBn: 'বড়দিন (যিশু খ্রিস্টের জন্মদিন)',
+      category: 'General',
+    ),
+    (
+      date: DateTime(2027, 2, 21),
+      titleEn: 'Shaheed Day & Int\'l Mother Language Day',
+      titleBn: 'শহীদ দিবস ও আন্তর্জাতিক মাতৃভাষা দিবস',
+      category: 'General',
+    ),
+    (
+      date: DateTime(2027, 3, 10),
+      titleEn: 'Eid-ul-Fitr Holiday',
+      titleBn: 'ঈদুল ফিতর (চাঁদ দেখা সাপেক্ষে)',
+      category: 'Executive',
+    ),
+    (
+      date: DateTime(2027, 3, 26),
+      titleEn: 'Independence & National Day',
+      titleBn: 'স্বাধীনতা ও জাতীয় দিবস',
+      category: 'General',
+    ),
+    (
+      date: DateTime(2027, 4, 14),
+      titleEn: 'Bengali New Year (Pohela Boishakh)',
+      titleBn: 'বাংলা নববর্ষ (পহেলা বৈশাখ)',
+      category: 'General',
+    ),
+    (
+      date: DateTime(2027, 5, 1),
+      titleEn: 'May Day (Labour Day)',
+      titleBn: 'মহান মে দিবস',
+      category: 'General',
+    ),
+    (
+      date: DateTime(2027, 5, 17),
+      titleEn: 'Eid-ul-Adha Holiday',
+      titleBn: 'ঈদুল আজহা (চাঁদ দেখা সাপেক্ষে)',
+      category: 'Executive',
+    ),
+    (
+      date: DateTime(2027, 8, 5),
+      titleEn: 'July Mass Uprising Day',
+      titleBn: 'জুলাই গণঅভ্যুত্থান দিবস',
+      category: 'General',
+    ),
+    (
+      date: DateTime(2027, 12, 16),
+      titleEn: 'Victory Day',
+      titleBn: 'মহান বিজয় দিবস',
+      category: 'General',
+    ),
+    (
+      date: DateTime(2027, 12, 25),
+      titleEn: 'Christmas Day',
+      titleBn: 'বড়দিন',
+      category: 'General',
+    ),
   ];
 }

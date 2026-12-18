@@ -27,12 +27,12 @@ class LeaveRecord {
   final String reason;
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'type': type.name,
-        'startDate': startDate.toIso8601String(),
-        'days': days,
-        'reason': reason,
-      };
+    'id': id,
+    'type': type.name,
+    'startDate': startDate.toIso8601String(),
+    'days': days,
+    'reason': reason,
+  };
 
   factory LeaveRecord.fromMap(Map<String, dynamic> map) {
     final typeName = map['type'] as String? ?? 'casual';

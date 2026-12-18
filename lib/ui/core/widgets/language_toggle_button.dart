@@ -40,7 +40,9 @@ class LanguageToggleButton extends StatelessWidget {
                 Icon(
                   Icons.translate_rounded,
                   size: 15,
-                  color: onLightBackground ? AppTheme.primaryDeep : Colors.white,
+                  color: onLightBackground
+                      ? AppTheme.primaryDeep
+                      : Colors.white,
                 ),
                 const SizedBox(width: 5),
                 Text(
@@ -48,8 +50,9 @@ class LanguageToggleButton extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    color:
-                        onLightBackground ? AppTheme.primaryDeep : Colors.white,
+                    color: onLightBackground
+                        ? AppTheme.primaryDeep
+                        : Colors.white,
                   ),
                 ),
               ],

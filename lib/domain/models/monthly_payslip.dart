@@ -1,9 +1,5 @@
 class PayslipLineItem {
-  const PayslipLineItem({
-    required this.label,
-    required this.amount,
-    this.note,
-  });
+  const PayslipLineItem({required this.label, required this.amount, this.note});
 
   final String label;
   final double amount;

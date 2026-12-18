@@ -2,18 +2,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import '../../domain/models/app_update_info.dart';
 
-enum UpdateLaunchMode {
-  apkInstaller,
-  openedBrowser,
-  noUrl,
-  failed,
-}
+enum UpdateLaunchMode { apkInstaller, openedBrowser, noUrl, failed }
 
 class UpdateLaunchResult {
-  const UpdateLaunchResult({
-    required this.mode,
-    this.errorMessage,
-  });
+  const UpdateLaunchResult({required this.mode, this.errorMessage});
 
   final UpdateLaunchMode mode;
   final String? errorMessage;
@@ -22,11 +14,13 @@ class UpdateLaunchResult {
 class AppUpdateService {
   AppUpdateService._();
 
-  static const MethodChannel _channel =
-      MethodChannel('com.example.employeer_app/updater');
+  static const MethodChannel _channel = MethodChannel(
+    'com.example.employeer_app/updater',
+  );
 
-  static final ValueNotifier<double?> downloadProgress =
-      ValueNotifier<double?>(null);
+  static final ValueNotifier<double?> downloadProgress = ValueNotifier<double?>(
+    null,
+  );
 
   static bool _handlerRegistered = false;
 

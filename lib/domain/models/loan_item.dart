@@ -48,14 +48,14 @@ class LoanItem {
   }
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'title': title,
-        'totalAmount': totalAmount,
-        'monthlyInstallment': monthlyInstallment,
-        'totalInstallments': totalInstallments,
-        'paidInstallments': paidInstallments,
-        'isActive': isActive,
-      };
+    'id': id,
+    'title': title,
+    'totalAmount': totalAmount,
+    'monthlyInstallment': monthlyInstallment,
+    'totalInstallments': totalInstallments,
+    'paidInstallments': paidInstallments,
+    'isActive': isActive,
+  };
 
   factory LoanItem.fromMap(Map<String, dynamic> map) {
     return LoanItem(

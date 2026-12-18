@@ -50,12 +50,12 @@ class DeductionItem {
   }
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'title': title,
-        'value': value,
-        'valueType': valueType.name,
-        'isActive': isActive,
-      };
+    'id': id,
+    'title': title,
+    'value': value,
+    'valueType': valueType.name,
+    'isActive': isActive,
+  };
 
   factory DeductionItem.fromMap(Map<String, dynamic> map) {
     final typeName = map['valueType'] as String? ?? 'fixed';

@@ -25,8 +25,9 @@ class MetricCard extends StatelessWidget {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final cardColor = theme.cardTheme.color ?? theme.colorScheme.surface;
-    final borderColor =
-        isDark ? const Color(0xFF263532) : const Color(0xFFE2E8E7);
+    final borderColor = isDark
+        ? const Color(0xFF263532)
+        : const Color(0xFFE2E8E7);
     final onSurface = theme.colorScheme.onSurface;
     final muted = onSurface.withValues(alpha: 0.65);
 

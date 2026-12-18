@@ -256,7 +256,10 @@ class _AppUpdateCardContentState extends State<_AppUpdateCardContent> {
                       child: Text(
                         isForce
                             ? lang.tr('MANDATORY UPDATE', 'বাধ্যতামূলক আপডেট')
-                            : lang.tr('NEW VERSION AVAILABLE', 'নতুন আপডেট উপলব্ধ'),
+                            : lang.tr(
+                                'NEW VERSION AVAILABLE',
+                                'নতুন আপডেট উপলব্ধ',
+                              ),
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 10.5,
@@ -576,7 +579,10 @@ class _AppUpdateCardContentState extends State<_AppUpdateCardContent> {
                                 : const Icon(Icons.download_rounded, size: 18),
                             label: Text(
                               _busy
-                                  ? lang.tr('Downloading...', 'ডাউনলোড হচ্ছে...')
+                                  ? lang.tr(
+                                      'Downloading...',
+                                      'ডাউনলোড হচ্ছে...',
+                                    )
                                   : lang.tr('Update Now', 'এখনই আপডেট করুন'),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,

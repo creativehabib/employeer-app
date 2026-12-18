@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../app_theme.dart';
+import '../bn_formatters.dart';
 
 class RetirementAgeField extends StatefulWidget {
   const RetirementAgeField({
@@ -25,9 +29,19 @@ class _RetirementAgeFieldState extends State<RetirementAgeField> {
   @override
   void initState() {
     super.initState();
-    _dropdownValue =
-        _presetAges.contains(widget.initialAge) ? widget.initialAge : -1;
+    _dropdownValue = _presetAges.contains(widget.initialAge)
+        ? widget.initialAge
+        : -1;
     _customCtrl = TextEditingController(text: '${widget.initialAge}');
+  }
+
+  @override
+  void didUpdateWidget(covariant RetirementAgeField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialAge != widget.initialAge &&
+        _presetAges.contains(widget.initialAge)) {
+      _dropdownValue = widget.initialAge;
+    }
   }
 
   @override
@@ -39,6 +53,8 @@ class _RetirementAgeFieldState extends State<RetirementAgeField> {
   @override
   Widget build(BuildContext context) {
     final bn = widget.isBn;
+    final tokens = context.tokens;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -49,7 +65,7 @@ class _RetirementAgeFieldState extends State<RetirementAgeField> {
             labelText: bn
                 ? 'অবসরের বয়সসীমা (চাকরিকাল)'
                 : 'Retirement Age Limit (Years)',
-            prefixIcon: const Icon(Icons.event_repeat_rounded),
+            prefixIcon: Icon(Icons.event_repeat_rounded, color: tokens.primary),
           ),
           items: [
             DropdownMenuItem(
@@ -100,11 +116,13 @@ class _RetirementAgeFieldState extends State<RetirementAgeField> {
           TextFormField(
             controller: _customCtrl,
             keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            style: AppTypography.amount(context, fontSize: 15),
             decoration: InputDecoration(
               labelText: bn
-                  ? 'কাস্টম অবসরের বয়স (৪০-৭৫ বছর)'
+                  ? 'কাস্টম অবসরের বয়স (${BnFormatters.number(40, isBn: true)}-${BnFormatters.number(75, isBn: true)} বছর)'
                   : 'Custom Retirement Age (40-75 yrs)',
-              prefixIcon: const Icon(Icons.edit_outlined),
+              prefixIcon: Icon(Icons.edit_outlined, color: tokens.primary),
             ),
             validator: (v) {
               final parsed = int.tryParse(v?.trim() ?? '');
