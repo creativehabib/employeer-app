@@ -42,6 +42,9 @@ class EmployeeProfile {
     required this.basicSalary,
     this.pre2026Basic,
     this.postingArea = PostingArea.dhakaCity,
+    this.division = '',
+    this.district = '',
+    this.upazila = '',
     this.childrenCount = 0,
     this.houseRentPercent = 55.0,
     this.medicalAllowance = 1500.0,
@@ -75,6 +78,9 @@ class EmployeeProfile {
   final double basicSalary;
   final double? pre2026Basic;
   final PostingArea postingArea;
+  final String division;
+  final String district;
+  final String upazila;
   final int childrenCount;
   final double houseRentPercent;
   final double medicalAllowance;
@@ -110,6 +116,9 @@ class EmployeeProfile {
     double? pre2026Basic,
     bool clearPre2026Basic = false,
     PostingArea? postingArea,
+    String? division,
+    String? district,
+    String? upazila,
     int? childrenCount,
     double? houseRentPercent,
     double? medicalAllowance,
@@ -146,6 +155,9 @@ class EmployeeProfile {
           ? null
           : (pre2026Basic ?? this.pre2026Basic),
       postingArea: postingArea ?? this.postingArea,
+      division: division ?? this.division,
+      district: district ?? this.district,
+      upazila: upazila ?? this.upazila,
       childrenCount: childrenCount ?? this.childrenCount,
       houseRentPercent: houseRentPercent ?? this.houseRentPercent,
       medicalAllowance: medicalAllowance ?? this.medicalAllowance,
@@ -180,6 +192,9 @@ class EmployeeProfile {
     'basicSalary': basicSalary,
     'pre2026Basic': pre2026Basic,
     'postingArea': postingArea.name,
+    'division': division,
+    'district': district,
+    'upazila': upazila,
     'childrenCount': childrenCount,
     'houseRentPercent': houseRentPercent,
     'medicalAllowance': medicalAllowance,
@@ -230,6 +245,9 @@ class EmployeeProfile {
       basicSalary: (map['basicSalary'] as num?)?.toDouble() ?? 22000.0,
       pre2026Basic: (map['pre2026Basic'] as num?)?.toDouble(),
       postingArea: postingArea,
+      division: map['division'] as String? ?? '',
+      district: map['district'] as String? ?? '',
+      upazila: map['upazila'] as String? ?? '',
       childrenCount: map['childrenCount'] as int? ?? 0,
       houseRentPercent: (map['houseRentPercent'] as num?)?.toDouble() ?? 45.0,
       medicalAllowance: (map['medicalAllowance'] as num?)?.toDouble() ?? 1500.0,

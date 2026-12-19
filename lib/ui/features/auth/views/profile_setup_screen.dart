@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:employeer_app/data/services/bd_payscale_data.dart';
+import 'package:employeer_app/data/services/prayer_times_service.dart';
 import 'package:employeer_app/domain/models/employee_profile.dart';
 import 'package:employeer_app/domain/use_cases/service_calculator.dart';
 import 'package:employeer_app/ui/core/app_strings.dart';
@@ -12,6 +13,7 @@ import 'package:employeer_app/ui/core/widgets/retirement_age_field.dart';
 import 'package:employeer_app/ui/core/widgets/shared_ui.dart';
 import 'package:employeer_app/ui/features/auth/widgets/expandable_form_section.dart';
 import 'package:employeer_app/ui/features/auth/widgets/live_salary_preview_card.dart';
+import 'package:employeer_app/ui/features/auth/widgets/location_selector_field.dart';
 import 'package:employeer_app/ui/features/auth/widgets/profile_photo_editor.dart';
 import 'package:employeer_app/ui/features/auth/widgets/salary_step_selector.dart';
 
@@ -57,6 +59,9 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
   late int _payGrade;
   late int _retirementAge;
   late PostingArea _postingArea;
+  late String _division;
+  late String _district;
+  late String _upazila;
   late int _childrenCount;
   late DateTime _dob;
   late DateTime _joiningDate;
@@ -109,6 +114,9 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     _payGrade = p.payGrade;
     _retirementAge = p.retirementAge;
     _postingArea = p.postingArea;
+    _division = p.division;
+    _district = p.district;
+    _upazila = p.upazila;
     _childrenCount = p.childrenCount;
     _dob = p.dateOfBirth;
     _joiningDate = p.joiningDate;
@@ -178,6 +186,9 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       pre2026Basic: (preBasic != null && preBasic > 0) ? preBasic : null,
       clearPre2026Basic: preBasic == null || preBasic <= 0,
       postingArea: _postingArea,
+      division: _division,
+      district: _district,
+      upazila: _upazila,
       childrenCount: _childrenCount,
       createdAt: widget.profile.createdAt ?? DateTime.now(),
       houseRentPercent: BdPayScaleData.calculateHouseRent(
@@ -319,6 +330,9 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     setState(() => _saving = true);
     try {
       final updated = _buildUpdatedProfile();
+      if (_district.isNotEmpty) {
+        await PrayerTimesService.savePreferredCityId(_district);
+      }
       final saveRes = await widget.onSave(updated);
       String? cloudErr;
       if (saveRes is ({bool syncedToCloud, String? cloudError})) {
@@ -340,7 +354,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                 cloudErr != null
                     ? lang.tr(
                         'Saved locally only — Cloud sync failed: $cloudErr',
-                        'ফোনে সেভ হয়েছে, কিন্তু Firebase সার্ভারে যায়নি: $cloudErr',
+                        'ফোনে সেভ হয়েছে, কিন্তু সার্ভারে সিঙ্ক হয়নি: $cloudErr',
                       )
                     : lang.tr(
                         'Profile & salary settings saved',
@@ -614,6 +628,26 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                             });
                           }
                         },
+                      ),
+                      const SizedBox(height: 12),
+                      LocationSelectorField(
+                        division: _division,
+                        district: _district,
+                        upazila: _upazila,
+                        lang: lang,
+                        onChanged:
+                            ({
+                              required division,
+                              required district,
+                              required upazila,
+                            }) {
+                              setState(() {
+                                _division = division;
+                                _district = district;
+                                _upazila = upazila;
+                                _isDirty = true;
+                              });
+                            },
                       ),
                       const SizedBox(height: 12),
                       RetirementAgeField(

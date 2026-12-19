@@ -36,6 +36,9 @@ service cloud.firestore {
     //   - childrenCount: int (optional, 0..10)
     //   - pre2026Basic: number | null (optional, 0..1000000)
     //   - autoIncomeTax: bool (optional, whether automatic monthly Bangladesh Income Tax TDS deduction is enabled)
+    //   - division: string (optional, 0..100 chars)
+    //   - district: string (optional, 0..100 chars)
+    //   - upazila: string (optional, 0..100 chars)
     //   - photoBase64: string | null (optional, 0..150000 chars or null, thumbnail Base64 encoded JPEG profile photo)
     //   - createdAt: string | timestamp (required, immutable, ISO-8601 date string 8..40 chars or timestamp)
     //
@@ -88,6 +91,11 @@ service cloud.firestore {
     //   - releaseNotesBn: string (required, 0..1000 chars)
     //   - updateUrl: string (required, 0..500 chars)
     //   - isForceUpdate: bool (required)
+    //   - updatedAt: string | timestamp (optional, 0..64 chars if string)
+    //
+    // Document ID: 'govt_holidays'
+    // Fields:
+    //   - items: list (required, max 500 entries; each map { id, date, title, category, days })
     //   - updatedAt: string | timestamp (optional, 0..64 chars if string)
     //
     // ===============================================================
@@ -236,6 +244,9 @@ service cloud.firestore {
         'childrenCount',
         'pre2026Basic',
         'autoIncomeTax',
+        'division',
+        'district',
+        'upazila',
         'photoBase64',
         'createdAt'
       ];
@@ -292,6 +303,18 @@ service cloud.firestore {
         (
           !('autoIncomeTax' in data) ||
           data.autoIncomeTax is bool
+        ) &&
+        (
+          !('division' in data) ||
+          validStringLength(data.division, 0, 100)
+        ) &&
+        (
+          !('district' in data) ||
+          validStringLength(data.district, 0, 100)
+        ) &&
+        (
+          !('upazila' in data) ||
+          validStringLength(data.upazila, 0, 100)
         ) &&
         (
           !('photoBase64' in data) ||
@@ -398,6 +421,33 @@ service cloud.firestore {
         );
     }
 
+    function isValidGovtHolidayItem(item) {
+      let fields = ['id', 'date', 'title', 'category', 'days'];
+      return item is map &&
+        item.keys().hasAll(fields) &&
+        item.keys().hasOnly(fields) &&
+        validStringLength(item.id, 1, 128) &&
+        isValidDateString(item.date) &&
+        validStringLength(item.title, 1, 200) &&
+        validStringLength(item.category, 1, 40) &&
+        isIntInRange(item.days, 1, 365);
+    }
+
+    function isValidGovtHolidays(data) {
+      let requiredFields = ['items'];
+      let allowedFields = ['items', 'updatedAt'];
+      return hasRequiredFields(requiredFields) &&
+        hasOnlyAllowedFields(allowedFields) &&
+        data.items is list &&
+        data.items.size() <= 500 &&
+        (data.items.size() == 0 || isValidGovtHolidayItem(data.items[0])) &&
+        (
+          !('updatedAt' in data) ||
+          data.updatedAt is timestamp ||
+          validStringLength(data.updatedAt, 0, 64)
+        );
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -474,11 +524,21 @@ service cloud.firestore {
       }
     }
 
+    match /app_config/govt_holidays {
+      // Any signed-in user (including before email verification) can read global government holidays.
+      allow read: if isAuthenticated();
+      // Only active verified admins can create or update global government holidays with strict schema validation.
+      allow create, update: if isAdmin() && isValidGovtHolidays(request.resource.data);
+      allow delete: if false;
+    }
+
     match /app_config/{docId} {
       // Any signed-in user (including before email verification) can read app update config.
       allow read: if isAuthenticated();
       // Only active verified admins can create or update app config with strict schema validation.
-      allow create, update: if isAdmin() && isValidAppConfig(request.resource.data);
+      allow create, update: if docId != 'govt_holidays' &&
+        isAdmin() &&
+        isValidAppConfig(request.resource.data);
       allow delete: if false;
     }
 

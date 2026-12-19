@@ -14,6 +14,7 @@ import 'package:employeer_app/ui/core/bn_formatters.dart';
 import 'package:employeer_app/ui/core/widgets/shared_ui.dart';
 import 'package:employeer_app/ui/features/dashboard/view_models/employee_view_model.dart';
 import 'package:employeer_app/ui/features/tools/views/employee_extra_tools.dart';
+import 'package:employeer_app/ui/features/tools/widgets/prayer_times_sheet.dart';
 
 /// Opens the Bangladesh 20-Grade Pay Scale (2015 & 9th Scale 2026) reference sheet.
 void openPayScaleExplorerSheet({
@@ -1569,6 +1570,15 @@ ${p.organizationName}''';
               viewModel: widget.viewModel,
               lang: lang,
             ),
+          ),
+          _ToolSpec(
+            icon: Icons.mosque_rounded,
+            titleEn: 'Prayer Times',
+            titleBn: 'নামাজের সময়সূচী',
+            subtitleEn: 'Aladhan Live & Offline',
+            subtitleBn: 'সেহরি, ইফতার ও ওয়াক্ত',
+            color: tokens.primary,
+            onTap: () => showPrayerTimesSheet(context: context, lang: lang),
           ),
           _ToolSpec(
             icon: Icons.folder_shared_rounded,

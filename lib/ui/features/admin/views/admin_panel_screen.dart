@@ -8,6 +8,7 @@ import 'package:employeer_app/ui/core/app_theme.dart';
 import 'package:employeer_app/ui/core/bn_formatters.dart';
 import 'package:employeer_app/ui/core/widgets/profile_avatar.dart';
 import 'package:employeer_app/ui/core/widgets/shared_ui.dart';
+import 'package:employeer_app/ui/features/admin/views/admin_holidays_screen.dart';
 import 'package:employeer_app/ui/features/dashboard/view_models/employee_view_model.dart';
 
 class AdminPanelScreen extends StatefulWidget {
@@ -535,7 +536,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
         final msg = result.cloudError != null
             ? lang.tr(
                 'Saved locally only — Firestore sync failed: ${result.cloudError}',
-                'লোকালি সেভ হয়েছে, কিন্তু Firebase-এ সেভ হয়নি: ${result.cloudError}',
+                'লোকালি সেভ হয়েছে, কিন্তু সার্ভারে সিঙ্ক হয়নি: ${result.cloudError}',
               )
             : lang.tr(
                 'Update v${published.latestVersion}${published.isForceUpdate ? ' (Mandatory)' : ''} published!',
@@ -801,6 +802,71 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                     FilledButton.tonal(
                       onPressed: _showPublishUpdateDialog,
                       child: Text(lang.tr('Publish', 'প্রকাশ')),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              AppSurfaceCard(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: tokens.softTint,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        Icons.calendar_month_rounded,
+                        color: tokens.primary,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            lang.tr(
+                              'Govt Holiday Calendar',
+                              'সরকারি ছুটির তালিকা',
+                            ),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: tokens.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            lang.tr(
+                              'Add & publish 2028+ holidays for all users',
+                              'সবার জন্য ২০২৮+ সালের ছুটি যোগ ও প্রকাশ করুন',
+                            ),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: tokens.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton.tonal(
+                      onPressed: () {
+                        Navigator.of(context).push<void>(
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                AdminHolidaysScreen(languageController: lang),
+                          ),
+                        );
+                      },
+                      child: Text(lang.tr('Manage', 'পরিচালনা')),
                     ),
                   ],
                 ),

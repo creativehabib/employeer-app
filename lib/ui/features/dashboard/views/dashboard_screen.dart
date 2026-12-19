@@ -12,6 +12,7 @@ import 'package:employeer_app/ui/features/dashboard/view_models/employee_view_mo
 import 'package:employeer_app/ui/features/dashboard/widgets/career_progress_card.dart';
 import 'package:employeer_app/ui/features/dashboard/widgets/dashboard_header.dart';
 import 'package:employeer_app/ui/features/dashboard/widgets/dashboard_section_header.dart';
+import 'package:employeer_app/ui/features/dashboard/widgets/prayer_times_dashboard_card.dart';
 import 'package:employeer_app/ui/features/dashboard/widgets/quick_actions_section.dart';
 import 'package:employeer_app/ui/features/dashboard/widgets/salary_overview_card.dart';
 import 'package:employeer_app/ui/features/dashboard/widgets/service_milestone_card.dart';
@@ -312,7 +313,14 @@ class _DashboardScreenState extends State<DashboardScreen>
                         context: context,
                         lang: lang,
                       ),
+                      onHolidays: () => openGovtHolidaySheet(
+                        context: context,
+                        viewModel: widget.viewModel,
+                        lang: lang,
+                      ),
                     ),
+                    const SizedBox(height: 14),
+                    PrayerTimesDashboardCard(lang: lang),
                     const SizedBox(height: AppTheme.sectionGap),
                     DashboardSectionHeader(
                       title: lang.tr('Career Progress', 'চাকরি জীবনের অগ্রগতি'),

@@ -8,6 +8,7 @@ import 'package:employeer_app/ui/features/auth/view_models/auth_view_model.dart'
 import 'package:employeer_app/ui/features/auth/views/account_suspended_screen.dart';
 import 'package:employeer_app/ui/features/auth/views/email_verification_screen.dart';
 import 'package:employeer_app/ui/features/auth/views/login_screen.dart';
+import 'package:employeer_app/ui/features/auth/views/welcome_splash_screen.dart';
 import 'package:employeer_app/ui/features/dashboard/views/main_shell.dart';
 
 Future<void> main() async {
@@ -51,6 +52,7 @@ class _EmployeerAppState extends State<EmployeerApp> {
   late final AuthViewModel _authViewModel;
   late final LanguageController _languageController;
   late final ThemeController _themeController;
+  bool _splashDone = false;
 
   @override
   void initState() {
@@ -84,7 +86,7 @@ class _EmployeerAppState extends State<EmployeerApp> {
       builder: (context, _) {
         final preset = _themeController.colorPreset;
         return MaterialApp(
-          title: _languageController.tr('Service Companion', 'চাকরিজীবী সাথী'),
+          title: 'Service Companion',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light(preset),
           darkTheme: AppTheme.dark(preset),
@@ -96,8 +98,16 @@ class _EmployeerAppState extends State<EmployeerApp> {
   }
 
   Widget _buildHome() {
-    if (_authViewModel.isLoading && !_authViewModel.isAuthenticated) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    if (!_splashDone ||
+        (_authViewModel.isLoading && !_authViewModel.isAuthenticated)) {
+      return WelcomeSplashScreen(
+        key: const ValueKey('welcome_splash'),
+        onFinished: () {
+          if (mounted) {
+            setState(() => _splashDone = true);
+          }
+        },
+      );
     }
 
     final user = _authViewModel.currentUser;

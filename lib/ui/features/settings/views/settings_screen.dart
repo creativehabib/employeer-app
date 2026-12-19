@@ -335,7 +335,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SizedBox(height: 18),
                 Center(
                   child: Text(
-                    '${lang.tr('Service Companion', 'চাকরিজীবী সাথী')} • v${AppUpdateInfo.currentAppVersion} (${lang.tr('Build', 'বিল্ড')} ${AppUpdateInfo.currentAppBuild})',
+                    'Service Companion • v${AppUpdateInfo.currentAppVersion} (${lang.tr('Build', 'বিল্ড')} ${AppUpdateInfo.currentAppBuild})',
                     style: TextStyle(
                       fontSize: 12,
                       color: secondaryText,

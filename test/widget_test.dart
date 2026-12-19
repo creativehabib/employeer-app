@@ -32,9 +32,10 @@ void main() {
       // Default language is English
       expect(find.text('Employee Dashboard'), findsOneWidget);
       expect(find.text('Net Monthly Salary'), findsOneWidget);
-      expect(find.text('View Payslip'), findsOneWidget);
+      expect(find.text('View Payslip'), findsNothing);
       expect(find.text('Salary Calc'), findsOneWidget);
       expect(find.text('Pay Scale'), findsOneWidget);
+      expect(find.text('Holidays'), findsOneWidget);
 
       // Verify salary visibility toggle hides amounts cleanly
       await tester.tap(find.byIcon(Icons.visibility_outlined));
@@ -117,10 +118,7 @@ void main() {
       // Verify custom institution/university holiday calendar (Add & Sample Preset)
       await tester.tap(find.text('Holidays (Govt/Org)'));
       await tester.pumpAndSettle();
-      expect(
-        find.text('Holiday Calendar (Govt & Institution)'),
-        findsOneWidget,
-      );
+      expect(find.text('Holiday Calendar'), findsOneWidget);
       await tester.tap(find.text('Load Sample University Calendar'));
       await tester.pumpAndSettle();
       expect(find.text('National University Foundation Day'), findsOneWidget);

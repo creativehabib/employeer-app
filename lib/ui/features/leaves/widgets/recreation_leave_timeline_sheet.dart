@@ -48,6 +48,100 @@ class _RecreationLeaveTimelineSheet extends StatefulWidget {
 class _RecreationLeaveTimelineSheetState
     extends State<_RecreationLeaveTimelineSheet> {
   bool _showAllHistory = false;
+  bool _calendarView = false;
+  int _calYear = DateTime.now().year;
+  int _calMonth = DateTime.now().month;
+  DateTime? _selectedDate;
+  bool _didInitCalendar = false;
+
+  static const _shortMonthsEn = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  static const _shortMonthsBn = [
+    'জানু',
+    'ফেব্রু',
+    'মার্চ',
+    'এপ্রি',
+    'মে',
+    'জুন',
+    'জুলাই',
+    'আগ',
+    'সেপ্টে',
+    'অক্টো',
+    'নভে',
+    'ডিসে',
+  ];
+  static const _fullMonthsEn = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+  static const _fullMonthsBn = [
+    'জানুয়ারি',
+    'ফেব্রুয়ারি',
+    'মার্চ',
+    'এপ্রিল',
+    'মে',
+    'জুন',
+    'জুলাই',
+    'আগস্ট',
+    'সেপ্টেম্বর',
+    'অক্টোবর',
+    'নভেম্বর',
+    'ডিসেম্বর',
+  ];
+
+  bool _isSameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  String _shortMonthYear(DateTime date, bool bn) {
+    final m = (bn ? _shortMonthsBn : _shortMonthsEn)[date.month - 1];
+    final y = BnFormatters.number(date.year, isBn: bn);
+    return '$m $y';
+  }
+
+  String _fullMonthYear(int year, int month, bool bn) {
+    final m = (bn ? _fullMonthsBn : _fullMonthsEn)[month - 1];
+    final y = BnFormatters.number(year, isBn: bn);
+    return '$m $y';
+  }
+
+  void _shiftMonth(int delta) {
+    setState(() {
+      var m = _calMonth + delta;
+      var y = _calYear;
+      while (m > 12) {
+        m -= 12;
+        y += 1;
+      }
+      while (m < 1) {
+        m += 12;
+        y -= 1;
+      }
+      _calYear = y;
+      _calMonth = m;
+    });
+  }
 
   bool _wasCycleTaken(DateTime cycleDate) {
     final recreationLeaves = widget.leaves.where(
@@ -72,6 +166,14 @@ class _RecreationLeaveTimelineSheetState
     );
     final ret = ServiceCalculator.calculateRetirement(widget.profile);
 
+    if (!_didInitCalendar) {
+      _didInitCalendar = true;
+      final focus = rec.nextEligibleDate;
+      _calYear = focus.year;
+      _calMonth = focus.month;
+      _selectedDate = DateTime(focus.year, focus.month, focus.day);
+    }
+
     final pastCycles = schedule.cycles.where((c) => c.isCompleted).toList();
     final upcomingCycles = schedule.cycles
         .where((c) => !c.isCompleted)
@@ -86,9 +188,9 @@ class _RecreationLeaveTimelineSheetState
     final visibleCycles = [...visiblePast, ...upcomingCycles];
 
     return DraggableScrollableSheet(
-      initialChildSize: 0.82,
+      initialChildSize: 0.85,
       minChildSize: 0.5,
-      maxChildSize: 0.94,
+      maxChildSize: 0.95,
       expand: false,
       builder: (context, scrollCtrl) => ListView(
         controller: scrollCtrl,
@@ -229,44 +331,412 @@ class _RecreationLeaveTimelineSheetState
               ),
             )
           else ...[
-            if (hiddenPastCount > 0) ...[
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: () =>
-                      setState(() => _showAllHistory = !_showAllHistory),
-                  icon: Icon(
-                    _showAllHistory
-                        ? Icons.expand_less_rounded
-                        : Icons.history_rounded,
-                    size: 18,
-                  ),
-                  label: Text(
-                    _showAllHistory
-                        ? lang.tr(
-                            'Hide Earlier Past Cycles',
-                            'পূর্ববর্তী পুরোনো চক্র লুকান',
-                          )
-                        : lang.tr(
-                            'Show $hiddenPastCount Earlier Past Cycles',
-                            'পূর্ববর্তী আরও ${BnFormatters.number(hiddenPastCount)}টি চক্র দেখুন',
-                          ),
+            SegmentedButton<bool>(
+              segments: [
+                ButtonSegment<bool>(
+                  value: false,
+                  icon: const Icon(Icons.view_list_rounded, size: 18),
+                  label: Text(lang.tr('List View', 'লিস্ট ভিউ')),
+                ),
+                ButtonSegment<bool>(
+                  value: true,
+                  icon: const Icon(Icons.calendar_month_rounded, size: 18),
+                  label: Text(lang.tr('Calendar View', 'ক্যালেন্ডার ভিউ')),
+                ),
+              ],
+              selected: {_calendarView},
+              onSelectionChanged: (sel) =>
+                  setState(() => _calendarView = sel.first),
+              showSelectedIcon: false,
+              style: ButtonStyle(
+                visualDensity: VisualDensity.compact,
+                shape: WidgetStatePropertyAll(
+                  RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
                   ),
                 ),
               ),
-              const SizedBox(height: 4),
-            ],
-            for (var i = 0; i < visibleCycles.length; i++)
-              _buildTimelineNode(
+            ),
+            const SizedBox(height: 14),
+            if (!_calendarView) ...[
+              if (hiddenPastCount > 0) ...[
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () =>
+                        setState(() => _showAllHistory = !_showAllHistory),
+                    icon: Icon(
+                      _showAllHistory
+                          ? Icons.expand_less_rounded
+                          : Icons.history_rounded,
+                      size: 18,
+                    ),
+                    label: Text(
+                      _showAllHistory
+                          ? lang.tr(
+                              'Hide Earlier Past Cycles',
+                              'পূর্ববর্তী পুরোনো চক্র লুকান',
+                            )
+                          : lang.tr(
+                              'Show $hiddenPastCount Earlier Past Cycles',
+                              'পূর্ববর্তী আরও ${BnFormatters.number(hiddenPastCount)}টি চক্র দেখুন',
+                            ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 4),
+              ],
+              for (var i = 0; i < visibleCycles.length; i++)
+                _buildTimelineNode(
+                  context: context,
+                  cycle: visibleCycles[i],
+                  isLast: i == visibleCycles.length - 1,
+                  bn: bn,
+                  lang: lang,
+                ),
+            ] else ...[
+              _buildCalendarView(
                 context: context,
-                cycle: visibleCycles[i],
-                isLast: i == visibleCycles.length - 1,
+                cycles: schedule.cycles,
                 bn: bn,
                 lang: lang,
               ),
+            ],
           ],
         ],
       ),
+    );
+  }
+
+  Widget _buildCalendarView({
+    required BuildContext context,
+    required List<
+      ({
+        int cycleNumber,
+        DateTime eligibleDate,
+        bool isCompleted,
+        bool isNext,
+        int daysRemaining,
+      })
+    >
+    cycles,
+    required bool bn,
+    required LanguageController lang,
+  }) {
+    final tokens = context.tokens;
+    final firstOfMonth = DateTime(_calYear, _calMonth, 1);
+    final daysInMonth = DateUtils.getDaysInMonth(_calYear, _calMonth);
+    final leadingBlanks = firstOfMonth.weekday % 7; // Sunday = 0
+    final totalCells = ((leadingBlanks + daysInMonth + 6) ~/ 7) * 7;
+
+    final weekdays = bn
+        ? const ['রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহ', 'শুক্র', 'শনি']
+        : const ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+    final today = DateTime.now();
+    final selectedCycle = _selectedDate == null
+        ? null
+        : cycles
+              .where((c) => _isSameDay(c.eligibleDate, _selectedDate!))
+              .firstOrNull;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Quick jump chips to any cycle month
+        SizedBox(
+          height: 36,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: cycles.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (context, idx) {
+              final c = cycles[idx];
+              final isSelected =
+                  _calYear == c.eligibleDate.year &&
+                  _calMonth == c.eligibleDate.month;
+              final taken = c.isCompleted && _wasCycleTaken(c.eligibleDate);
+              final accent = c.isCompleted
+                  ? (taken ? tokens.success : tokens.textSecondary)
+                  : (c.isNext ? tokens.primary : tokens.warning);
+              return ActionChip(
+                onPressed: () {
+                  setState(() {
+                    _calYear = c.eligibleDate.year;
+                    _calMonth = c.eligibleDate.month;
+                    _selectedDate = DateTime(
+                      c.eligibleDate.year,
+                      c.eligibleDate.month,
+                      c.eligibleDate.day,
+                    );
+                  });
+                },
+                avatar: Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: accent,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                label: Text(
+                  '${c.isNext ? '${lang.tr('Next', 'পরবর্তী')} • ' : ''}${_shortMonthYear(c.eligibleDate, bn)}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                    color: isSelected ? tokens.primary : tokens.textPrimary,
+                  ),
+                ),
+                backgroundColor: isSelected ? tokens.softTint : tokens.surface,
+                side: BorderSide(
+                  color: isSelected ? tokens.primary : tokens.border,
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                visualDensity: VisualDensity.compact,
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // Calendar Card
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: tokens.surface,
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+            border: Border.all(color: tokens.border),
+          ),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  IconButton(
+                    onPressed: () => _shiftMonth(-1),
+                    icon: const Icon(Icons.chevron_left_rounded),
+                    visualDensity: VisualDensity.compact,
+                    tooltip: lang.tr('Previous month', 'আগের মাস'),
+                  ),
+                  Expanded(
+                    child: Text(
+                      _fullMonthYear(_calYear, _calMonth, bn),
+                      textAlign: TextAlign.center,
+                      style: AppTypography.tabular(
+                        TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: tokens.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => _shiftMonth(1),
+                    icon: const Icon(Icons.chevron_right_rounded),
+                    visualDensity: VisualDensity.compact,
+                    tooltip: lang.tr('Next month', 'পরের মাস'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  for (var i = 0; i < 7; i++)
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Text(
+                          weekdays[i],
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: (i == 5 || i == 6)
+                                ? tokens.error
+                                : tokens.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 2),
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: totalCells,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 7,
+                  mainAxisSpacing: 4,
+                  crossAxisSpacing: 4,
+                  childAspectRatio: 1.08,
+                ),
+                itemBuilder: (context, index) {
+                  final dayNum = index - leadingBlanks + 1;
+                  if (dayNum < 1 || dayNum > daysInMonth) {
+                    return const SizedBox.shrink();
+                  }
+                  final cellDate = DateTime(_calYear, _calMonth, dayNum);
+                  final isWeekend =
+                      cellDate.weekday == DateTime.friday ||
+                      cellDate.weekday == DateTime.saturday;
+                  final isToday = _isSameDay(cellDate, today);
+                  final isSelected =
+                      _selectedDate != null &&
+                      _isSameDay(cellDate, _selectedDate!);
+                  final cycle = cycles
+                      .where((c) => _isSameDay(c.eligibleDate, cellDate))
+                      .firstOrNull;
+                  final taken =
+                      cycle != null &&
+                      cycle.isCompleted &&
+                      _wasCycleTaken(cycle.eligibleDate);
+
+                  Color? fill;
+                  Color? borderColor;
+                  Color textColor = isWeekend
+                      ? tokens.error
+                      : tokens.textPrimary;
+
+                  if (cycle != null) {
+                    if (cycle.isNext) {
+                      fill = tokens.primary;
+                      textColor = Colors.white;
+                    } else if (cycle.isCompleted) {
+                      fill = taken ? tokens.successSoft : tokens.surfaceMuted;
+                      borderColor = taken
+                          ? tokens.success
+                          : tokens.textSecondary.withValues(alpha: 0.45);
+                      textColor = taken ? tokens.success : tokens.textSecondary;
+                    } else {
+                      fill = tokens.warningSoft;
+                      borderColor = tokens.warning;
+                      textColor = tokens.warning;
+                    }
+                  } else if (isSelected) {
+                    fill = tokens.softTint;
+                    borderColor = tokens.primary;
+                  } else if (isToday) {
+                    borderColor = tokens.primary.withValues(alpha: 0.5);
+                  } else if (isWeekend) {
+                    fill = tokens.error.withValues(alpha: 0.06);
+                  }
+
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () => setState(() => _selectedDate = cellDate),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: fill,
+                        borderRadius: BorderRadius.circular(10),
+                        border: (isSelected || borderColor != null)
+                            ? Border.all(
+                                color: isSelected
+                                    ? tokens.primary
+                                    : borderColor!,
+                                width: isSelected ? 1.8 : 1.0,
+                              )
+                            : null,
+                      ),
+                      alignment: Alignment.center,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            BnFormatters.number(dayNum, isBn: bn),
+                            style: AppTypography.tabular(
+                              TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: cycle != null || isSelected
+                                    ? FontWeight.w800
+                                    : FontWeight.w600,
+                                color: textColor,
+                              ),
+                            ),
+                          ),
+                          if (cycle != null)
+                            Container(
+                              width: 5,
+                              height: 5,
+                              margin: const EdgeInsets.only(top: 1),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: cycle.isNext ? Colors.white : textColor,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 12,
+                runSpacing: 6,
+                alignment: WrapAlignment.center,
+                children: [
+                  _LegendDot(
+                    color: tokens.primary,
+                    label: lang.tr('Next Due', 'পরবর্তী'),
+                  ),
+                  _LegendDot(
+                    color: tokens.warning,
+                    label: lang.tr('Upcoming', 'আসন্ন'),
+                  ),
+                  _LegendDot(
+                    color: tokens.success,
+                    label: lang.tr('Taken', 'গৃহীত'),
+                  ),
+                  _LegendDot(
+                    color: tokens.textSecondary,
+                    label: lang.tr('Elapsed', 'অতিক্রান্ত'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // Selected day details
+        if (selectedCycle != null)
+          _buildTimelineNode(
+            context: context,
+            cycle: selectedCycle,
+            isLast: true,
+            bn: bn,
+            lang: lang,
+          )
+        else if (_selectedDate != null)
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: tokens.surface,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              border: Border.all(color: tokens.border),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.event_note_outlined,
+                  size: 18,
+                  color: tokens.textSecondary,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '${BnFormatters.date(_selectedDate!, isBn: bn)} • ${lang.tr('No recreation leave cycle due on this date. Use the chips above to jump to a cycle month.', 'এই তারিখে কোনো শ্রান্তি বিনোদন চক্র নেই। উপরের বাটনে ট্যাপ করে নির্দিষ্ট মাসে যান।')}',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: tokens.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 
@@ -457,6 +927,37 @@ class _CycleCounterPill extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _LegendDot extends StatelessWidget {
+  const _LegendDot({required this.color, required this.label});
+
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 5),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+            color: tokens.textSecondary,
+          ),
+        ),
+      ],
     );
   }
 }

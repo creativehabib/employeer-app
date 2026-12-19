@@ -4,7 +4,6 @@ import 'package:employeer_app/domain/models/employee_profile.dart';
 import 'package:employeer_app/ui/core/app_strings.dart';
 import 'package:employeer_app/ui/core/app_theme.dart';
 import 'package:employeer_app/ui/core/bn_formatters.dart';
-import 'package:employeer_app/ui/core/widgets/language_toggle_button.dart';
 import 'package:employeer_app/ui/core/widgets/pay_scale_allowances_field.dart';
 import 'package:employeer_app/ui/core/widgets/retirement_age_field.dart';
 import 'package:employeer_app/ui/core/widgets/shared_ui.dart';
@@ -251,7 +250,7 @@ class _LoginScreenState extends State<LoginScreen> {
         final bn = lang.isBn;
 
         final cs = Theme.of(context).colorScheme;
-        final isLight = Theme.of(context).brightness == Brightness.light;
+        final tokens = context.tokens;
 
         return Scaffold(
           body: SafeArea(
@@ -263,104 +262,55 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      const SizedBox(height: 8),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
                           Container(
-                            padding: const EdgeInsets.all(12),
+                            width: 76,
+                            height: 76,
                             decoration: BoxDecoration(
-                              color: cs.primary.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: Icon(
-                              Icons.workspace_premium_rounded,
-                              color: cs.primary,
-                              size: 28,
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  lang.tr(
-                                    'Service Companion',
-                                    'চাকরিজীবী সাথী',
-                                  ),
-                                  style: TextStyle(
-                                    color: cs.onSurface,
-                                    fontSize: 22,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: -0.3,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  lang.tr(
-                                    'Payroll, Leaves, Recreation & Retirement Suite',
-                                    'বেতন, ছুটি, শ্রান্তি বিনোদন ও অবসর সহকারী',
-                                  ),
-                                  style: TextStyle(
-                                    color: cs.onSurface.withValues(alpha: 0.65),
-                                    fontSize: 12.5,
-                                  ),
+                              borderRadius: BorderRadius.circular(20),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: tokens.deep.withValues(alpha: 0.22),
+                                  blurRadius: 18,
+                                  offset: const Offset(0, 6),
                                 ),
                               ],
                             ),
+                            clipBehavior: Clip.antiAlias,
+                            child: Image.asset(
+                              'assets/images/app_logo.png',
+                              fit: BoxFit.cover,
+                            ),
                           ),
-                          LanguageToggleButton(
-                            controller: lang,
-                            onLightBackground: isLight,
+                          const SizedBox(height: 14),
+                          Text(
+                            'Service Companion',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: cs.onSurface,
+                              fontSize: 24,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.3,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            lang.tr(
+                              'Payroll, Leaves, Recreation & Retirement Suite',
+                              'বেতন, ছুটি, শ্রান্তি বিনোদন ও অবসর সহকারী',
+                            ),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: cs.onSurface.withValues(alpha: 0.65),
+                              fontSize: 12.5,
+                            ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 12),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: cs.primary.withValues(alpha: 0.08),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                vm.isFirebaseReady
-                                    ? Icons.cloud_done_rounded
-                                    : Icons.offline_bolt_rounded,
-                                size: 15,
-                                color: cs.primary,
-                              ),
-                              const SizedBox(width: 6),
-                              Flexible(
-                                child: Text(
-                                  vm.isFirebaseReady
-                                      ? lang.tr(
-                                          'Firebase Cloud Connected',
-                                          'Firebase ক্লাউড সংযুক্ত',
-                                        )
-                                      : lang.tr(
-                                          'Local Preview Mode',
-                                          'লোকাল প্রিভিউ মোড',
-                                        ),
-                                  style: TextStyle(
-                                    color: cs.primary,
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 18),
+                      const SizedBox(height: 22),
                       AppSurfaceCard(
                         radius: 24,
                         padding: const EdgeInsets.all(22),

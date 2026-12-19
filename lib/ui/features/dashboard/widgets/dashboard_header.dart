@@ -69,33 +69,51 @@ class DashboardHeader extends StatelessWidget {
             return Row(
               children: [
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Row(
                     children: [
-                      Text(
-                        _greetingText(lang),
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: tokens.primary,
-                          letterSpacing: 0.1,
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Image.asset(
+                          'assets/images/app_logo.png',
+                          width: 34,
+                          height: 34,
+                          fit: BoxFit.cover,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                       ),
-                      const SizedBox(height: 1),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          lang.tr('Employee Dashboard', 'চাকরিজীবী ড্যাশবোর্ড'),
-                          style: TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.w800,
-                            color: tokens.textPrimary,
-                            letterSpacing: -0.3,
-                          ),
-                          maxLines: 1,
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _greetingText(lang),
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: tokens.primary,
+                                letterSpacing: 0.1,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                lang.tr(
+                                  'Employee Dashboard',
+                                  'চাকরিজীবী ড্যাশবোর্ড',
+                                ),
+                                style: TextStyle(
+                                  fontSize: 17.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: tokens.textPrimary,
+                                  letterSpacing: -0.3,
+                                ),
+                                maxLines: 1,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
@@ -104,7 +122,7 @@ class DashboardHeader extends StatelessWidget {
                 const SizedBox(width: 6),
                 ConstrainedBox(
                   constraints: BoxConstraints(
-                    maxWidth: constraints.maxWidth * 0.60,
+                    maxWidth: constraints.maxWidth * 0.56,
                   ),
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
@@ -143,7 +161,7 @@ class DashboardHeader extends StatelessWidget {
                                   height: 9,
                                   decoration: BoxDecoration(
                                     color: hasAppUpdate
-                                        ? tokens.warning
+                                        ? tokens.error
                                         : tokens.success,
                                     shape: BoxShape.circle,
                                     border: Border.all(
@@ -155,7 +173,7 @@ class DashboardHeader extends StatelessWidget {
                               ),
                           ],
                         ),
-                        const SizedBox(width: 4),
+                        const SizedBox(width: 5),
                         LanguageToggleButton(
                           controller: lang,
                           onLightBackground: !isDark,
@@ -176,20 +194,13 @@ class DashboardHeader extends StatelessWidget {
                             color: muted,
                           ),
                         ),
+                        const SizedBox(width: 2),
                         PopupMenuButton<String>(
                           tooltip: lang.tr('Profile Menu', 'প্রোফাইল মেনু'),
                           padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(
-                            minWidth: 30,
-                            minHeight: 34,
-                          ),
-                          icon: Icon(
-                            Icons.more_vert_rounded,
-                            size: 20,
-                            color: muted,
-                          ),
+                          offset: const Offset(0, 42),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(16),
                           ),
                           onSelected: (value) {
                             switch (value) {
@@ -202,6 +213,36 @@ class DashboardHeader extends StatelessWidget {
                             }
                           },
                           itemBuilder: (context) => [
+                            PopupMenuItem<String>(
+                              enabled: false,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    fullName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 13.5,
+                                      color: tokens.textPrimary,
+                                    ),
+                                  ),
+                                  if (designation.trim().isNotEmpty)
+                                    Text(
+                                      designation,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: tokens.textSecondary,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            const PopupMenuDivider(),
                             PopupMenuItem(
                               value: 'edit',
                               child: Row(
@@ -253,6 +294,23 @@ class DashboardHeader extends StatelessWidget {
                               ),
                             ),
                           ],
+                          child: Container(
+                            padding: const EdgeInsets.all(2),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: tokens.primary.withValues(alpha: 0.45),
+                                width: 1.6,
+                              ),
+                            ),
+                            child: ProfileAvatar(
+                              fullName: fullName,
+                              photoBase64: photoBase64,
+                              radius: 16,
+                              backgroundColor: tokens.softTint,
+                              foregroundColor: tokens.primary,
+                            ),
+                          ),
                         ),
                       ],
                     ),
@@ -320,22 +378,11 @@ class EmployeeProfileSection extends StatelessWidget {
             child: Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.all(2.5),
+                  width: 4,
+                  height: 46,
                   decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: preset.primary.withValues(alpha: 0.45),
-                      width: 2,
-                    ),
-                  ),
-                  child: ProfileAvatar(
-                    fullName: fullName,
-                    photoBase64: photoBase64,
-                    radius: 23,
-                    backgroundColor: preset == AppColorPreset.emerald
-                        ? AppTheme.mintAccent
-                        : preset.primary.withValues(alpha: 0.14),
-                    foregroundColor: preset.primary,
+                    color: preset.primary,
+                    borderRadius: BorderRadius.circular(4),
                   ),
                 ),
                 const SizedBox(width: 12),

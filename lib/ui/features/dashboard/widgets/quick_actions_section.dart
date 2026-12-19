@@ -11,6 +11,7 @@ class QuickActionsSection extends StatelessWidget {
     required this.onLeave,
     required this.onSalaryCalculator,
     required this.onPayScale,
+    this.onHolidays,
   });
 
   final LanguageController lang;
@@ -19,9 +20,11 @@ class QuickActionsSection extends StatelessWidget {
   final VoidCallback onLeave;
   final VoidCallback onSalaryCalculator;
   final VoidCallback onPayScale;
+  final VoidCallback? onHolidays;
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.tokens;
     final items = [
       (
         label: lang.tr('Payslip', 'পে-স্লিপ'),
@@ -53,24 +56,49 @@ class QuickActionsSection extends StatelessWidget {
         bgColor: const Color(0xFFEDE9FE),
         onTap: onPayScale,
       ),
+      if (onHolidays != null)
+        (
+          label: lang.tr('Holidays', 'ক্যালেন্ডার'),
+          icon: Icons.calendar_month_rounded,
+          color: tokens.success,
+          bgColor: tokens.successSoft,
+          onTap: onHolidays!,
+        ),
     ];
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (var i = 0; i < items.length; i++) ...[
-          Expanded(
-            child: _QuickActionItem(
-              label: items[i].label,
-              icon: items[i].icon,
-              iconColor: items[i].color,
-              tintColor: items[i].bgColor,
-              onTap: items[i].onTap,
-            ),
-          ),
-          if (i < items.length - 1) const SizedBox(width: 10),
-        ],
-      ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < 380 || items.length >= 5;
+        final gap = compact ? 4.0 : 10.0;
+        final boxSize = constraints.maxWidth < 340
+            ? 44.0
+            : (compact ? 48.0 : 52.0);
+        final iconSize = compact ? 22.0 : 24.0;
+        final fontSize = constraints.maxWidth < 340
+            ? 10.5
+            : (compact ? 11.0 : 12.0);
+
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var i = 0; i < items.length; i++) ...[
+              Expanded(
+                child: _QuickActionItem(
+                  label: items[i].label,
+                  icon: items[i].icon,
+                  iconColor: items[i].color,
+                  tintColor: items[i].bgColor,
+                  boxSize: boxSize,
+                  iconSize: iconSize,
+                  fontSize: fontSize,
+                  onTap: items[i].onTap,
+                ),
+              ),
+              if (i < items.length - 1) SizedBox(width: gap),
+            ],
+          ],
+        );
+      },
     );
   }
 }
@@ -82,6 +110,9 @@ class _QuickActionItem extends StatefulWidget {
     required this.iconColor,
     required this.tintColor,
     required this.onTap,
+    this.boxSize = 52,
+    this.iconSize = 24,
+    this.fontSize = 12,
   });
 
   final String label;
@@ -89,6 +120,9 @@ class _QuickActionItem extends StatefulWidget {
   final Color iconColor;
   final Color tintColor;
   final VoidCallback onTap;
+  final double boxSize;
+  final double iconSize;
+  final double fontSize;
 
   @override
   State<_QuickActionItem> createState() => _QuickActionItemState();
@@ -117,32 +151,36 @@ class _QuickActionItemState extends State<_QuickActionItem> {
           onTapCancel: () => setState(() => _pressed = false),
           borderRadius: BorderRadius.circular(16),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 1),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  width: 52,
-                  height: 52,
+                  width: widget.boxSize,
+                  height: widget.boxSize,
                   decoration: BoxDecoration(
                     color: boxColor,
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(15),
                     border: Border.all(
                       color: widget.iconColor.withValues(
                         alpha: isDark ? 0.32 : 0.14,
                       ),
                     ),
                   ),
-                  child: Icon(widget.icon, color: widget.iconColor, size: 24),
+                  child: Icon(
+                    widget.icon,
+                    color: widget.iconColor,
+                    size: widget.iconSize,
+                  ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 Text(
                   widget.label,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: widget.fontSize,
                     fontWeight: FontWeight.w600,
                     color: isDark ? Colors.white : AppTheme.inkDark,
-                    height: 1.2,
+                    height: 1.15,
                   ),
                   textAlign: TextAlign.center,
                   maxLines: 2,

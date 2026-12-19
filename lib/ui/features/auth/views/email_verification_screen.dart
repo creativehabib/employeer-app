@@ -91,7 +91,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                                 'অথেনটিক ব্যবহারকারী নিশ্চিত করতে "${user.email}" ঠিকানায় একটি ভেরিফিকেশন লিংক পাঠানো হয়েছে। ইনবক্স বা স্প্যাম ফোল্ডার থেকে লিংকে ক্লিক করে নিচের বাটনে চাপুন।',
                               )
                             : lang.tr(
-                                'In local preview mode, tap the button below to confirm "${user.email}". (With Firebase active, a real verification link is sent).',
+                                'In local preview mode, tap the button below to confirm "${user.email}".',
                                 'লোকাল প্রিভিউ মোডে "${user.email}" অ্যাকাউন্টটি সক্রিয় করতে নিচের বাটনে চাপুন।',
                               ),
                         textAlign: TextAlign.center,

@@ -32,7 +32,11 @@ void main() {
       expect(find.text('Profile & Salary Setup'), findsOneWidget);
 
       // Searchable Grade picker sheet
-      await tester.drag(find.byType(ListView).first, const Offset(0, -450));
+      await tester.scrollUntilVisible(
+        find.text('Bangladesh Pay Scale Grade'),
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Bangladesh Pay Scale Grade'));
       await tester.pumpAndSettle();
@@ -41,7 +45,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // View All Steps sheet
-      await tester.drag(find.byType(ListView).first, const Offset(0, -150));
+      await tester.ensureVisible(find.textContaining('View All'));
       await tester.pumpAndSettle();
       await tester.tap(find.textContaining('View All'));
       await tester.pumpAndSettle();
