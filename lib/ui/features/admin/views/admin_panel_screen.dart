@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:employeer_app/data/services/community_service.dart';
 import 'package:employeer_app/domain/models/app_update_info.dart';
 import 'package:employeer_app/domain/models/employee_profile.dart';
 import 'package:employeer_app/domain/use_cases/service_calculator.dart';
@@ -28,6 +29,39 @@ class AdminPanelScreen extends StatefulWidget {
 class _AdminPanelScreenState extends State<AdminPanelScreen> {
   String _searchQuery = '';
   OrganizationType? _orgFilter;
+  bool _syncingCommunity = false;
+
+  Future<void> _syncCommunityDirectory() async {
+    final lang = widget.languageController;
+    final tokens = context.tokens;
+    setState(() => _syncingCommunity = true);
+    final res = await CommunityService.syncAllFromEmployees(
+      widget.viewModel.allEmployees,
+    );
+    if (!mounted) return;
+    setState(() => _syncingCommunity = false);
+    final hasError = res.cloudError != null;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: hasError ? tokens.error : tokens.success,
+          duration: const Duration(seconds: 4),
+          content: Text(
+            hasError
+                ? lang.tr(
+                    'Sync failed: ${res.cloudError}',
+                    'সিঙ্ক ব্যর্থ হয়েছে: ${res.cloudError}',
+                  )
+                : lang.tr(
+                    'Synced ${res.syncedCount} user(s) to Community Directory!',
+                    '${res.syncedCount} জন ইউজার কমিউনিটি ডিরেক্টরিতে সিঙ্ক হয়েছে!',
+                  ),
+          ),
+        ),
+      );
+  }
 
   String _bumpPatchVersion(String version) {
     final parts = version.split('.').map((e) => int.tryParse(e)).toList();
@@ -867,6 +901,72 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                         );
                       },
                       child: Text(lang.tr('Manage', 'পরিচালনা')),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              AppSurfaceCard(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: tokens.secondaryAccent.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        Icons.groups_rounded,
+                        color: tokens.secondaryAccent,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            lang.tr(
+                              'Community Directory',
+                              'কমিউনিটি ডিরেক্টরি',
+                            ),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: tokens.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            lang.tr(
+                              'Sync existing users to Community & Colleagues',
+                              'আগের নিবন্ধিত ইউজারদের কমিউনিটিতে সিঙ্ক করুন',
+                            ),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: tokens.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton.tonal(
+                      onPressed: _syncingCommunity
+                          ? null
+                          : _syncCommunityDirectory,
+                      child: _syncingCommunity
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Text(lang.tr('Sync', 'সিঙ্ক')),
                     ),
                   ],
                 ),

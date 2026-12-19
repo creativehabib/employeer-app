@@ -134,6 +134,23 @@ class MainActivity : FlutterActivity() {
                     handleUpdateUrl(url, result)
                 }
 
+                "openExternalUrl" -> {
+                    val url = call.argument<String>("url")?.trim() ?: ""
+                    if (url.isEmpty()) {
+                        result.success(false)
+                        return@setMethodCallHandler
+                    }
+                    try {
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(intent)
+                        result.success(true)
+                    } catch (_: Exception) {
+                        result.success(false)
+                    }
+                }
+
                 else -> result.notImplemented()
             }
         }

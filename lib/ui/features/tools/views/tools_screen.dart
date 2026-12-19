@@ -13,6 +13,7 @@ import 'package:employeer_app/ui/core/app_theme.dart';
 import 'package:employeer_app/ui/core/bn_formatters.dart';
 import 'package:employeer_app/ui/core/widgets/shared_ui.dart';
 import 'package:employeer_app/ui/features/dashboard/view_models/employee_view_model.dart';
+import 'package:employeer_app/ui/features/community/views/community_screen.dart';
 import 'package:employeer_app/ui/features/tools/views/employee_extra_tools.dart';
 import 'package:employeer_app/ui/features/tools/widgets/prayer_times_sheet.dart';
 
@@ -1579,6 +1580,22 @@ ${p.organizationName}''';
             subtitleBn: 'সেহরি, ইফতার ও ওয়াক্ত',
             color: tokens.primary,
             onTap: () => showPrayerTimesSheet(context: context, lang: lang),
+          ),
+          _ToolSpec(
+            icon: Icons.groups_rounded,
+            titleEn: 'Community',
+            titleBn: 'সহকর্মী ও কমিউনিটি',
+            subtitleEn: 'Colleagues, Call & WhatsApp',
+            subtitleBn: 'অফিস ও এলাকার সহকর্মী',
+            color: tokens.secondaryAccent,
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute<void>(
+                builder: (_) => CommunityScreen(
+                  myProfile: widget.viewModel.profile,
+                  languageController: lang,
+                ),
+              ),
+            ),
           ),
           _ToolSpec(
             icon: Icons.folder_shared_rounded,

@@ -98,6 +98,26 @@ service cloud.firestore {
     //   - items: list (required, max 500 entries; each map { id, date, title, category, days })
     //   - updatedAt: string | timestamp (optional, 0..64 chars if string)
     //
+    // Collection: public_profiles
+    // Document ID: {uid} (owner's Firebase Auth UID)
+    // Purpose: Safe non-financial Community & Colleagues Directory ONLY.
+    //   NEVER stores salary, leave, loan, or tax fields.
+    // Fields:
+    //   - uid: string (required, immutable, must equal {uid})
+    //   - fullName: string (required, 1..120 chars)
+    //   - designation: string (required, 0..120 chars)
+    //   - organizationName: string (required, 0..150 chars)
+    //   - organizationType: string (required, enum: 'government' | 'autonomous' | 'private')
+    //   - division: string (optional, 0..100 chars)
+    //   - district: string (optional, 0..100 chars)
+    //   - upazila: string (optional, 0..100 chars)
+    //   - showPhone: bool (required)
+    //   - phone: string (optional, 0..30 chars)
+    //   - email: string (optional, 0..150 chars)
+    //   - photoBase64: string | null (optional, 0..150000 chars or null)
+    //   - isVerified: bool (required)
+    //   - updatedAt: string | timestamp (optional, 0..64 chars if string)
+    //
     // ===============================================================
 
     // ===============================================================
@@ -448,6 +468,74 @@ service cloud.firestore {
         );
     }
 
+    function isValidPublicProfile(data, uid) {
+      let requiredFields = [
+        'uid',
+        'fullName',
+        'designation',
+        'organizationName',
+        'organizationType',
+        'showPhone',
+        'isVerified'
+      ];
+      let allowedFields = [
+        'uid',
+        'fullName',
+        'designation',
+        'organizationName',
+        'organizationType',
+        'division',
+        'district',
+        'upazila',
+        'showPhone',
+        'phone',
+        'email',
+        'photoBase64',
+        'isVerified',
+        'updatedAt'
+      ];
+      return hasRequiredFields(requiredFields) &&
+        hasOnlyAllowedFields(allowedFields) &&
+        data.uid is string &&
+        data.uid == uid &&
+        validStringLength(data.fullName, 1, 120) &&
+        validStringLength(data.designation, 0, 120) &&
+        validStringLength(data.organizationName, 0, 150) &&
+        data.organizationType in ['government', 'autonomous', 'private'] &&
+        (
+          !('division' in data) ||
+          validStringLength(data.division, 0, 100)
+        ) &&
+        (
+          !('district' in data) ||
+          validStringLength(data.district, 0, 100)
+        ) &&
+        (
+          !('upazila' in data) ||
+          validStringLength(data.upazila, 0, 100)
+        ) &&
+        data.showPhone is bool &&
+        (
+          !('phone' in data) ||
+          validStringLength(data.phone, 0, 30)
+        ) &&
+        (
+          !('email' in data) ||
+          validStringLength(data.email, 0, 150)
+        ) &&
+        (
+          !('photoBase64' in data) ||
+          data.photoBase64 == null ||
+          validStringLength(data.photoBase64, 0, 150000)
+        ) &&
+        data.isVerified is bool &&
+        (
+          !('updatedAt' in data) ||
+          data.updatedAt is timestamp ||
+          validStringLength(data.updatedAt, 0, 64)
+        );
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -540,6 +628,18 @@ service cloud.firestore {
         isAdmin() &&
         isValidAppConfig(request.resource.data);
       allow delete: if false;
+    }
+
+    match /public_profiles/{uid} {
+      // Safe non-financial public directory only; NEVER holds salary, leave, or loan data.
+      // Any authenticated user can read/list profiles for the Community & Colleagues directory.
+      allow read: if isAuthenticated();
+      // Only the verified owner or an active verified admin can create a public profile with strict schema validation.
+      allow create: if (isVerifiedOwner(uid) || isAdmin()) && isValidPublicProfile(request.resource.data, uid);
+      // Only the verified owner or an active verified admin can update a public profile; uid is immutable.
+      allow update: if (isVerifiedOwner(uid) || isAdmin()) && areImmutableFieldsUnchanged(['uid']) && isValidPublicProfile(request.resource.data, uid);
+      // Verified owners can remove their own listing; active verified admins can moderate/delete.
+      allow delete: if isVerifiedOwner(uid) || isAdmin();
     }
 
     // Default deny-all fallback

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:employeer_app/data/services/bd_payscale_data.dart';
+import 'package:employeer_app/data/services/community_service.dart';
 import 'package:employeer_app/data/services/prayer_times_service.dart';
 import 'package:employeer_app/domain/models/employee_profile.dart';
 import 'package:employeer_app/domain/use_cases/service_calculator.dart';
@@ -334,6 +335,11 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
         await PrayerTimesService.savePreferredCityId(_district);
       }
       final saveRes = await widget.onSave(updated);
+      // Sync safe public copy to Community directory (non-blocking)
+      final showPhone = await CommunityService.loadShowPhonePreference(
+        updated.id,
+      );
+      CommunityService.syncMyPublicProfile(updated, showPhone: showPhone);
       String? cloudErr;
       if (saveRes is ({bool syncedToCloud, String? cloudError})) {
         cloudErr = saveRes.cloudError;

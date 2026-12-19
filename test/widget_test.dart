@@ -273,11 +273,8 @@ void main() {
       await tester.tap(find.text('EN | বাং'));
       await tester.pumpAndSettle();
       expect(find.text('মাসিক নিট বেতন'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('চাকরি জীবনের অগ্রগতি').first,
-        150,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -320));
+      await tester.pumpAndSettle();
       expect(find.text('চাকরি জীবনের অগ্রগতি'), findsWidgets);
       await tester.scrollUntilVisible(
         find.text('সম্ভাব্য পেনশন ও গ্র্যাচুইটি'),

@@ -10,6 +10,7 @@ import 'package:employeer_app/ui/core/bn_formatters.dart';
 import 'package:employeer_app/ui/core/widgets/app_update_dialog.dart';
 import 'package:employeer_app/ui/features/dashboard/view_models/employee_view_model.dart';
 import 'package:employeer_app/ui/features/dashboard/widgets/career_progress_card.dart';
+import 'package:employeer_app/ui/features/dashboard/widgets/community_dashboard_card.dart';
 import 'package:employeer_app/ui/features/dashboard/widgets/dashboard_header.dart';
 import 'package:employeer_app/ui/features/dashboard/widgets/dashboard_section_header.dart';
 import 'package:employeer_app/ui/features/dashboard/widgets/prayer_times_dashboard_card.dart';
@@ -321,6 +322,8 @@ class _DashboardScreenState extends State<DashboardScreen>
                     ),
                     const SizedBox(height: 14),
                     PrayerTimesDashboardCard(lang: lang),
+                    const SizedBox(height: 10),
+                    CommunityDashboardCard(myProfile: p, lang: lang),
                     const SizedBox(height: AppTheme.sectionGap),
                     DashboardSectionHeader(
                       title: lang.tr('Career Progress', 'চাকরি জীবনের অগ্রগতি'),
