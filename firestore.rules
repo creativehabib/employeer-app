@@ -175,6 +175,9 @@ service cloud.firestore {
     //   - replyToText: string | null (optional, 0..500 chars or null)
     //   - isDeleted: bool (optional; false on create, true on soft-delete)
     //   - isForwarded: bool (optional)
+    //   - messageType: string (optional, enum: 'text' | 'voice')
+    //   - audioBase64: string | null (optional, 0..350000 chars or null)
+    //   - audioDurationSec: int | null (optional, 0..120 or null)
     //
     // ===============================================================
 
@@ -746,7 +749,10 @@ service cloud.firestore {
         'replyToSender',
         'replyToText',
         'isDeleted',
-        'isForwarded'
+        'isForwarded',
+        'messageType',
+        'audioBase64',
+        'audioDurationSec'
       ];
       return hasOnlyAllowedFields(allowedFields) &&
         data.senderId is string &&
@@ -760,7 +766,10 @@ service cloud.firestore {
         (!('replyToSender' in data) || data.replyToSender == null || (data.replyToSender is string && data.replyToSender.size() <= 120)) &&
         (!('replyToText' in data) || data.replyToText == null || (data.replyToText is string && data.replyToText.size() <= 500)) &&
         (!('isDeleted' in data) || data.isDeleted is bool) &&
-        (!('isForwarded' in data) || data.isForwarded is bool);
+        (!('isForwarded' in data) || data.isForwarded is bool) &&
+        (!('messageType' in data) || data.messageType in ['text', 'voice']) &&
+        (!('audioBase64' in data) || data.audioBase64 == null || (data.audioBase64 is string && data.audioBase64.size() <= 350000)) &&
+        (!('audioDurationSec' in data) || data.audioDurationSec == null || (data.audioDurationSec is int && data.audioDurationSec >= 0 && data.audioDurationSec <= 120));
     }
 
     // ===============================================================
@@ -960,7 +969,10 @@ service cloud.firestore {
             )
           ) &&
           isValidChatMessage(request.resource.data) &&
-          request.resource.data.text.size() >= 1 &&
+          (
+            request.resource.data.text.size() >= 1 ||
+            ('messageType' in request.resource.data && request.resource.data.messageType == 'voice')
+          ) &&
           (!('isDeleted' in request.resource.data) || request.resource.data.isDeleted == false);
 
         // Only the original active sender can soft-delete their own message ("Delete for everyone").
@@ -975,7 +987,9 @@ service cloud.firestore {
             'isDeleted',
             'replyToId',
             'replyToSender',
-            'replyToText'
+            'replyToText',
+            'audioBase64',
+            'audioDurationSec'
           ]) &&
           request.resource.data.isDeleted == true &&
           request.resource.data.text.size() <= 100;

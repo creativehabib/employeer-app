@@ -19,6 +19,7 @@ import 'package:employeer_app/ui/features/community/view_models/call_controller.
 import 'package:employeer_app/ui/features/community/views/call_screen.dart';
 import 'package:employeer_app/ui/features/community/views/chat_screen.dart';
 import 'package:employeer_app/ui/features/community/views/colleague_info_screen.dart';
+import 'package:employeer_app/ui/features/community/views/community_settings_screen.dart';
 
 enum _CommunityTab { suggested, office, area, all }
 
@@ -58,7 +59,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
   StreamSubscription<List<ChatThread>>? _threadsSub;
   bool _loading = true;
   bool _showPhone = true;
-  bool _syncingMine = false;
 
   @override
   void initState() {
@@ -98,6 +98,8 @@ class _CommunityScreenState extends State<CommunityScreen> {
     final pref = await CommunityService.loadShowPhonePreference(
       widget.myProfile.id,
     );
+    final use24 = await ChatService.loadUse24Hour();
+    TimeFormatHelper.use24HourDefault = use24;
     if (mounted) setState(() => _showPhone = pref);
     // Load cached list immediately for instant render
     if (widget.profilesLoader == null) {
@@ -130,130 +132,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
       _callHistory = calls;
       _loading = false;
     });
-  }
-
-  Future<void> _openPrivacySheet() async {
-    final lang = widget.languageController;
-    final tokens = context.tokens;
-    var tempShowPhone = _showPhone;
-
-    final confirmed = await showModalBottomSheet<bool>(
-      context: context,
-      showDragHandle: true,
-      useSafeArea: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) => Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: tokens.softTint,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(
-                      Icons.privacy_tip_outlined,
-                      color: tokens.primary,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      lang.tr('Community Privacy', 'কমিউনিটি প্রাইভেসি'),
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Text(
-                lang.tr(
-                  'Only your name, designation, office, district, and photo are shown in Community. Your salary, loans, and leaves are always 100% private.',
-                  'কমিউনিটিতে শুধু আপনার নাম, পদবি, অফিস, জেলা ও ছবি দেখাবে। আপনার বেতন, লোন ও ছুটির তথ্য সবসময় সম্পূর্ণ গোপন থাকে।',
-                ),
-                style: TextStyle(fontSize: 12.5, color: tokens.textSecondary),
-              ),
-              const SizedBox(height: 14),
-              Material(
-                color: tokens.surfaceMuted,
-                borderRadius: BorderRadius.circular(14),
-                child: SwitchListTile(
-                  value: tempShowPhone,
-                  onChanged: (v) => setSheet(() => tempShowPhone = v),
-                  title: Text(
-                    lang.tr(
-                      'Allow Call / WhatsApp / Email',
-                      'কল, হোয়াটসঅ্যাপ ও ইমেইলের অনুমতি দিন',
-                    ),
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  subtitle: Text(
-                    lang.tr(
-                      'Let verified colleagues contact you directly.',
-                      'অন্যান্য সহকর্মীরা যেন আপনার সাথে সরাসরি যোগাযোগ করতে পারেন।',
-                    ),
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              FilledButton.icon(
-                onPressed: () => Navigator.of(ctx).pop(tempShowPhone),
-                icon: const Icon(Icons.check_rounded, size: 18),
-                label: Text(lang.tr('Save & Sync Profile', 'সংরক্ষণ ও সিঙ্ক')),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-
-    if (confirmed == null) return;
-    setState(() {
-      _showPhone = confirmed;
-      _syncingMine = true;
-    });
-    final res = await CommunityService.syncMyPublicProfile(
-      widget.myProfile,
-      showPhone: confirmed,
-    );
-    if (!mounted) return;
-    setState(() => _syncingMine = false);
-    await _refresh();
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: res.cloudError != null
-              ? tokens.error
-              : tokens.success,
-          content: Text(
-            res.cloudError != null
-                ? lang.tr(
-                    'Saved locally only: ${res.cloudError}',
-                    'লোকালি সেভ হয়েছে: ${res.cloudError}',
-                  )
-                : lang.tr(
-                    'Your community profile & privacy settings updated.',
-                    'আপনার কমিউনিটি প্রোফাইল ও প্রাইভেসি সেটিংস আপডেট হয়েছে।',
-                  ),
-          ),
-        ),
-      );
   }
 
   List<MapEntry<String, int>> _facetOptions(
@@ -498,14 +376,28 @@ class _CommunityScreenState extends State<CommunityScreen> {
         ),
         actions: [
           IconButton(
-            onPressed: _syncingMine ? null : _openPrivacySheet,
-            icon: const Icon(Icons.privacy_tip_outlined),
-            tooltip: lang.tr('Privacy Settings', 'প্রাইভেসি সেটিংস'),
-          ),
-          IconButton(
             onPressed: _loading ? null : _refresh,
             icon: const Icon(Icons.refresh_rounded),
             tooltip: lang.tr('Refresh', 'রিফ্রেশ'),
+          ),
+          IconButton(
+            onPressed: () async {
+              await Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => CommunitySettingsScreen(
+                    myProfile: widget.myProfile,
+                    languageController: lang,
+                    initialShowPhone: _showPhone,
+                    onShowPhoneChanged: (v) {
+                      if (mounted) setState(() => _showPhone = v);
+                    },
+                  ),
+                ),
+              );
+              if (mounted) setState(() {});
+            },
+            icon: const Icon(Icons.settings_outlined),
+            tooltip: lang.tr('Community Settings', 'কমিউনিটি সেটিংস'),
           ),
         ],
       ),

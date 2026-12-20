@@ -10,7 +10,9 @@ void main() {
   testWidgets(
     'Profile & Salary Setup supports grade picker, step sync, and unsaved changes prompt',
     (tester) async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({
+        'privacy_guarantee_accepted_v1': true,
+      });
       final localStorage = await LocalStorageService.create();
       final repo = EmployeeRepository(
         localStorage: localStorage,
@@ -72,7 +74,9 @@ void main() {
   testWidgets(
     'Tools search filters across categories and Recreation Timeline opens cleanly',
     (tester) async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({
+        'privacy_guarantee_accepted_v1': true,
+      });
       final localStorage = await LocalStorageService.create();
       final repo = EmployeeRepository(
         localStorage: localStorage,
@@ -124,7 +128,9 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({
+        'privacy_guarantee_accepted_v1': true,
+      });
       final localStorage = await LocalStorageService.create();
       final repo = EmployeeRepository(
         localStorage: localStorage,

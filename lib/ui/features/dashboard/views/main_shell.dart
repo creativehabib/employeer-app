@@ -13,6 +13,7 @@ import 'package:employeer_app/ui/core/widgets/language_toggle_button.dart';
 import 'package:employeer_app/ui/features/admin/views/admin_panel_screen.dart';
 import 'package:employeer_app/ui/features/auth/view_models/auth_view_model.dart';
 import 'package:employeer_app/ui/features/auth/views/profile_setup_screen.dart';
+import 'package:employeer_app/ui/features/auth/widgets/privacy_guarantee_dialog.dart';
 import 'package:employeer_app/ui/features/community/view_models/call_controller.dart';
 import 'package:employeer_app/ui/features/community/views/call_screen.dart';
 import 'package:employeer_app/ui/features/community/widgets/incoming_call_dialog.dart';
@@ -65,6 +66,13 @@ class _MainShellState extends State<MainShell> {
     _incomingCallSub = CallService.watchIncomingCall(
       widget.profile.id,
     ).listen(_handleIncomingCall);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      PrivacyGuaranteeDialog.showIfNeeded(
+        context,
+        languageController: widget.languageController,
+      );
+    });
   }
 
   void _handleIncomingCall(CallSession? session) {

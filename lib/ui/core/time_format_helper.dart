@@ -5,8 +5,11 @@ import 'package:intl/intl.dart';
 class TimeFormatHelper {
   const TimeFormatHelper._();
 
-  static String formatTime(DateTime dt, {bool use24Hour = false}) {
-    final pattern = use24Hour ? 'HH:mm' : 'h:mm a';
+  /// Global preference toggled in Community & Privacy Settings (12h AM/PM by default).
+  static bool use24HourDefault = false;
+
+  static String formatTime(DateTime dt, {bool? use24Hour}) {
+    final pattern = (use24Hour ?? use24HourDefault) ? 'HH:mm' : 'h:mm a';
     return DateFormat(pattern).format(dt);
   }
 
@@ -17,7 +20,7 @@ class TimeFormatHelper {
   static String formatCallTimestamp(
     DateTime dt, {
     required bool bn,
-    bool use24Hour = false,
+    bool? use24Hour,
     DateTime? now,
   }) {
     final ref = now ?? DateTime.now();
@@ -43,7 +46,7 @@ class TimeFormatHelper {
   static String formatChatListTime(
     DateTime dt, {
     required bool bn,
-    bool use24Hour = false,
+    bool? use24Hour,
     DateTime? now,
   }) {
     final ref = now ?? DateTime.now();

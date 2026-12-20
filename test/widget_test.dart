@@ -10,7 +10,9 @@ void main() {
   testWidgets(
     'Default English, Bangla switch, Settings toast, Employee and Admin flows render cleanly',
     (tester) async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({
+        'privacy_guarantee_accepted_v1': true,
+      });
       final localStorage = await LocalStorageService.create();
       final repo = EmployeeRepository(
         localStorage: localStorage,
@@ -195,7 +197,9 @@ void main() {
   testWidgets(
     'Deactivated employee cannot sign in and sees Contact Admin message',
     (tester) async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({
+        'privacy_guarantee_accepted_v1': true,
+      });
       final localStorage = await LocalStorageService.create();
       final repo = EmployeeRepository(
         localStorage: localStorage,
@@ -245,7 +249,9 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({
+        'privacy_guarantee_accepted_v1': true,
+      });
       final localStorage = await LocalStorageService.create();
       final repo = EmployeeRepository(
         localStorage: localStorage,
@@ -288,7 +294,9 @@ void main() {
   testWidgets(
     'Redesigned Settings screen renders profile, theme previews, color swatches, language cards, updates and logout sheet',
     (tester) async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({
+        'privacy_guarantee_accepted_v1': true,
+      });
       final localStorage = await LocalStorageService.create();
       final repo = EmployeeRepository(
         localStorage: localStorage,

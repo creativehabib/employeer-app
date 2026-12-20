@@ -12,6 +12,9 @@ class ChatMessage {
     this.replyToText,
     this.isDeleted = false,
     this.isForwarded = false,
+    this.messageType = 'text',
+    this.audioBase64,
+    this.audioDurationSec,
   });
 
   final String id;
@@ -24,6 +27,15 @@ class ChatMessage {
   final String? replyToText;
   final bool isDeleted;
   final bool isForwarded;
+  final String messageType;
+  final String? audioBase64;
+  final int? audioDurationSec;
+
+  bool get isVoice =>
+      messageType == 'voice' &&
+      audioBase64 != null &&
+      audioBase64!.isNotEmpty &&
+      !isDeleted;
 
   bool get hasReply =>
       replyToText != null && replyToText!.trim().isNotEmpty && !isDeleted;
@@ -40,6 +52,9 @@ class ChatMessage {
       replyToText: map['replyToText'] as String?,
       isDeleted: (map['isDeleted'] as bool?) ?? false,
       isForwarded: (map['isForwarded'] as bool?) ?? false,
+      messageType: (map['messageType'] as String?) ?? 'text',
+      audioBase64: map['audioBase64'] as String?,
+      audioDurationSec: (map['audioDurationSec'] as num?)?.toInt(),
     );
   }
 

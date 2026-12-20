@@ -1,7 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:record/record.dart';
 
 import 'package:employeer_app/data/services/chat_service.dart';
 import 'package:employeer_app/data/services/community_service.dart';
@@ -16,6 +21,7 @@ import 'package:employeer_app/ui/core/widgets/profile_avatar.dart';
 import 'package:employeer_app/ui/features/community/view_models/call_controller.dart';
 import 'package:employeer_app/ui/features/community/views/call_screen.dart';
 import 'package:employeer_app/ui/features/community/views/colleague_info_screen.dart';
+import 'package:employeer_app/ui/features/community/widgets/voice_message_bubble.dart';
 
 /// Authentic WhatsApp-style 1-to-1 app-to-app chat screen powered by
 /// Cloud Firestore real-time snapshots.
@@ -52,6 +58,7 @@ class _ChatScreenState extends State<ChatScreen> {
   final TextEditingController _textCtrl = TextEditingController();
   final ScrollController _scrollCtrl = ScrollController();
   final FocusNode _focusNode = FocusNode();
+  final AudioRecorder _recorder = AudioRecorder();
   late final String _chatId;
   Stream<List<ChatMessage>>? _stream;
   List<ChatMessage> _cachedMessages = const [];
@@ -63,6 +70,10 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _showEmojiPicker = false;
   bool _hasText = false;
   bool _chatMuted = false;
+  bool _isRecording = false;
+  int _recordSeconds = 0;
+  Timer? _recordTimer;
+  String? _recordPath;
   int _emojiTab = 0;
 
   static const List<List<String>> _emojiGroups = [
@@ -200,10 +211,163 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
+    _recordTimer?.cancel();
+    _recorder.dispose();
     _focusNode.dispose();
     _textCtrl.dispose();
     _scrollCtrl.dispose();
     super.dispose();
+  }
+
+  String _formatRecordDuration(int sec) {
+    final m = (sec ~/ 60).toString();
+    final s = (sec % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
+  Future<void> _startVoiceRecording() async {
+    if (_isRecording || _sending) return;
+    final perm = await Permission.microphone.request();
+    if (!perm.isGranted) {
+      if (mounted) {
+        _showFeatureNotice(
+          'Microphone permission is required for voice messages.',
+          'ভয়েস মেসেজের জন্য মাইক্রোফোন পারমিশন দিন।',
+        );
+      }
+      return;
+    }
+
+    try {
+      final tempDir = await getTemporaryDirectory();
+      final path =
+          '${tempDir.path}/voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
+      await _recorder.start(
+        const RecordConfig(
+          encoder: AudioEncoder.aacLc,
+          bitRate: 24000,
+          sampleRate: 16000,
+          numChannels: 1,
+        ),
+        path: path,
+      );
+      if (!mounted) return;
+      _recordPath = path;
+      _recordSeconds = 0;
+      setState(() {
+        _isRecording = true;
+        _showEmojiPicker = false;
+      });
+      _recordTimer?.cancel();
+      _recordTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted || !_isRecording) return;
+        setState(() => _recordSeconds++);
+        if (_recordSeconds >= 45) {
+          _stopAndSendVoiceRecording();
+        }
+      });
+    } catch (e) {
+      if (mounted) {
+        _showFeatureNotice(
+          'Could not start recording: $e',
+          'রেকর্ডিং শুরু করা যায়নি: $e',
+        );
+      }
+    }
+  }
+
+  Future<void> _cancelVoiceRecording() async {
+    _recordTimer?.cancel();
+    try {
+      await _recorder.stop();
+    } catch (_) {}
+    final p = _recordPath;
+    _recordPath = null;
+    if (p != null) {
+      try {
+        final f = File(p);
+        if (await f.exists()) await f.delete();
+      } catch (_) {}
+    }
+    if (mounted) {
+      setState(() {
+        _isRecording = false;
+        _recordSeconds = 0;
+      });
+    }
+  }
+
+  Future<void> _stopAndSendVoiceRecording() async {
+    if (!_isRecording) return;
+    _recordTimer?.cancel();
+    final duration = _recordSeconds.clamp(1, 120);
+    final replySnapshot = _replyTo;
+    setState(() {
+      _isRecording = false;
+      _sending = true;
+      _replyTo = null;
+    });
+
+    try {
+      final path = await _recorder.stop() ?? _recordPath;
+      _recordPath = null;
+      if (path == null) {
+        throw StateError('No audio file recorded.');
+      }
+      final file = File(path);
+      final bytes = await file.readAsBytes();
+      final audioBase64 = base64Encode(bytes);
+
+      final optimistic = ChatMessage(
+        id: 'local_voice_${DateTime.now().microsecondsSinceEpoch}',
+        senderId: widget.myProfile.id,
+        senderName: widget.myProfile.fullName,
+        text: 'Voice message',
+        messageType: 'voice',
+        audioBase64: audioBase64,
+        audioDurationSec: duration,
+        createdAt: DateTime.now(),
+        replyToId: replySnapshot?.id,
+        replyToSender: replySnapshot?.senderName,
+        replyToText: replySnapshot?.text,
+      );
+      if (mounted) {
+        setState(() => _cachedMessages = [..._cachedMessages, optimistic]);
+        _scrollToBottom();
+      }
+
+      await ChatService.sendVoiceMessage(
+        myUid: widget.myProfile.id,
+        myName: widget.myProfile.fullName,
+        myPhoto: widget.myProfile.photoBase64,
+        peerUid: widget.peer.uid,
+        peerName: widget.peer.fullName,
+        peerPhoto: widget.peer.photoBase64,
+        audioBase64: audioBase64,
+        durationSec: duration,
+        replyTo: replySnapshot,
+      );
+      if (!_threadCreated && mounted) {
+        setState(() {
+          _threadCreated = true;
+          _stream = ChatService.watchMessages(_chatId);
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        _showFeatureNotice(
+          'Could not send voice message: $e',
+          'ভয়েস মেসেজ পাঠানো যায়নি: $e',
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _sending = false;
+          _recordSeconds = 0;
+        });
+      }
+    }
   }
 
   void _toggleEmojiPicker() {
@@ -1086,6 +1250,15 @@ class _ChatScreenState extends State<ChatScreen> {
                                               ),
                                             ],
                                           )
+                                        else if (m.isVoice)
+                                          VoiceMessageBubble(
+                                            messageId: m.id,
+                                            audioBase64: m.audioBase64!,
+                                            durationSec:
+                                                m.audioDurationSec ?? 1,
+                                            isMine: isMine,
+                                            isDark: isDark,
+                                          )
                                         else
                                           Text(
                                             m.text,
@@ -1200,81 +1373,134 @@ class _ChatScreenState extends State<ChatScreen> {
                               ),
                             ],
                           ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              IconButton(
-                                onPressed: _toggleEmojiPicker,
-                                icon: Icon(
-                                  _showEmojiPicker
-                                      ? Icons.keyboard_rounded
-                                      : Icons.emoji_emotions_outlined,
-                                  color: tokens.textSecondary,
-                                  size: 23,
-                                ),
-                                tooltip: lang.tr('Emoji', 'ইমোজি'),
-                              ),
-                              Expanded(
-                                child: TextField(
-                                  controller: _textCtrl,
-                                  focusNode: _focusNode,
-                                  minLines: 1,
-                                  maxLines: 4,
-                                  textInputAction: TextInputAction.send,
-                                  onSubmitted: (_) => _send(),
-                                  decoration: InputDecoration(
-                                    hintText: lang.tr(
-                                      'Message',
-                                      'মেসেজ লিখুন...',
+                          child: _isRecording
+                              ? Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      IconButton(
+                                        onPressed: _cancelVoiceRecording,
+                                        icon: Icon(
+                                          Icons.delete_outline_rounded,
+                                          color: tokens.error,
+                                          size: 22,
+                                        ),
+                                        tooltip: lang.tr('Cancel', 'বাতিল'),
+                                      ),
+                                      Container(
+                                        width: 10,
+                                        height: 10,
+                                        decoration: const BoxDecoration(
+                                          color: Color(0xFFEA0038),
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        _formatRecordDuration(_recordSeconds),
+                                        style: TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w700,
+                                          color: tokens.textPrimary,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(
+                                          lang.tr(
+                                            'Recording... (max 45s)',
+                                            'রেকর্ড হচ্ছে... (সর্বোচ্চ ৪৫সে.)',
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: tokens.textSecondary,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              : Row(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    IconButton(
+                                      onPressed: _toggleEmojiPicker,
+                                      icon: Icon(
+                                        _showEmojiPicker
+                                            ? Icons.keyboard_rounded
+                                            : Icons.emoji_emotions_outlined,
+                                        color: tokens.textSecondary,
+                                        size: 23,
+                                      ),
+                                      tooltip: lang.tr('Emoji', 'ইমোজি'),
                                     ),
-                                    border: InputBorder.none,
-                                    enabledBorder: InputBorder.none,
-                                    focusedBorder: InputBorder.none,
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 4,
-                                      vertical: 12,
+                                    Expanded(
+                                      child: TextField(
+                                        controller: _textCtrl,
+                                        focusNode: _focusNode,
+                                        minLines: 1,
+                                        maxLines: 4,
+                                        textInputAction: TextInputAction.send,
+                                        onSubmitted: (_) => _send(),
+                                        decoration: InputDecoration(
+                                          hintText: lang.tr(
+                                            'Message',
+                                            'মেসেজ লিখুন...',
+                                          ),
+                                          border: InputBorder.none,
+                                          enabledBorder: InputBorder.none,
+                                          focusedBorder: InputBorder.none,
+                                          contentPadding:
+                                              const EdgeInsets.symmetric(
+                                                horizontal: 4,
+                                                vertical: 12,
+                                              ),
+                                        ),
+                                      ),
                                     ),
-                                  ),
+                                    IconButton(
+                                      onPressed: _openAttachmentSheet,
+                                      icon: Transform.rotate(
+                                        angle: 0.78,
+                                        child: Icon(
+                                          Icons.attach_file_rounded,
+                                          color: tokens.textSecondary,
+                                          size: 22,
+                                        ),
+                                      ),
+                                      tooltip: lang.tr(
+                                        'Attach',
+                                        'ফাইল সংযুক্তি',
+                                      ),
+                                    ),
+                                    if (!_hasText)
+                                      IconButton(
+                                        onPressed: () => _showFeatureNotice(
+                                          'Camera photo sharing will be connected next.',
+                                          'ক্যামেরা থেকে ছবি পাঠানো শীঘ্রই যুক্ত হবে।',
+                                        ),
+                                        icon: Icon(
+                                          Icons.camera_alt_outlined,
+                                          color: tokens.textSecondary,
+                                          size: 22,
+                                        ),
+                                        tooltip: lang.tr('Camera', 'ক্যামেরা'),
+                                      ),
+                                  ],
                                 ),
-                              ),
-                              IconButton(
-                                onPressed: _openAttachmentSheet,
-                                icon: Transform.rotate(
-                                  angle: 0.78,
-                                  child: Icon(
-                                    Icons.attach_file_rounded,
-                                    color: tokens.textSecondary,
-                                    size: 22,
-                                  ),
-                                ),
-                                tooltip: lang.tr('Attach', 'ফাইল সংযুক্তি'),
-                              ),
-                              if (!_hasText)
-                                IconButton(
-                                  onPressed: () => _showFeatureNotice(
-                                    'Camera photo sharing will be connected next.',
-                                    'ক্যামেরা থেকে ছবি পাঠানো শীঘ্রই যুক্ত হবে।',
-                                  ),
-                                  icon: Icon(
-                                    Icons.camera_alt_outlined,
-                                    color: tokens.textSecondary,
-                                    size: 22,
-                                  ),
-                                  tooltip: lang.tr('Camera', 'ক্যামেরা'),
-                                ),
-                            ],
-                          ),
                         ),
                       ),
                       const SizedBox(width: 8),
                       InkWell(
                         borderRadius: BorderRadius.circular(26),
-                        onTap: _hasText
-                            ? _send
-                            : () => _showFeatureNotice(
-                                'Voice message recording will be connected next.',
-                                'ভয়েস মেসেজ রেকর্ডিং শীঘ্রই যুক্ত হবে।',
-                              ),
+                        onTap: _isRecording
+                            ? _stopAndSendVoiceRecording
+                            : (_hasText ? _send : _startVoiceRecording),
                         child: Container(
                           width: 48,
                           height: 48,
@@ -1291,7 +1517,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                   ),
                                 )
                               : Icon(
-                                  _hasText
+                                  (_hasText || _isRecording)
                                       ? Icons.send_rounded
                                       : Icons.mic_rounded,
                                   color: Colors.white,

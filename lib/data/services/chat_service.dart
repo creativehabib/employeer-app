@@ -10,7 +10,40 @@ class ChatService {
   static const String _cachePrefix = 'local_chat_messages_v1_';
   static const String _hiddenPrefix = 'local_chat_hidden_v1_';
   static const String _lastReadPrefix = 'local_chat_last_read_v1_';
+  static const String _use24HourKey = 'community_use_24_hour_v1';
   static const int _maxCachedPerChat = 200;
+
+  static Future<bool> loadUse24Hour() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(_use24HourKey) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> saveUse24Hour(bool value) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_use24HourKey, value);
+    } catch (_) {}
+  }
+
+  static Future<int> clearAllLocalChatCaches() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final keys = prefs
+          .getKeys()
+          .where((k) => k.startsWith(_cachePrefix))
+          .toList();
+      for (final k in keys) {
+        await prefs.remove(k);
+      }
+      return keys.length;
+    } catch (_) {
+      return 0;
+    }
+  }
 
   static Future<void> markChatRead(String chatId, {DateTime? at}) async {
     try {
@@ -91,6 +124,9 @@ class ChatService {
           replyToText: map['replyToText'] as String?,
           isDeleted: (map['isDeleted'] as bool?) ?? false,
           isForwarded: (map['isForwarded'] as bool?) ?? false,
+          messageType: (map['messageType'] as String?) ?? 'text',
+          audioBase64: map['audioBase64'] as String?,
+          audioDurationSec: (map['audioDurationSec'] as num?)?.toInt(),
         );
       }).toList();
     } catch (_) {
@@ -119,6 +155,10 @@ class ChatService {
               if (m.replyToText != null) 'replyToText': m.replyToText,
               if (m.isDeleted) 'isDeleted': true,
               if (m.isForwarded) 'isForwarded': true,
+              if (m.messageType != 'text') 'messageType': m.messageType,
+              if (m.audioBase64 != null) 'audioBase64': m.audioBase64,
+              if (m.audioDurationSec != null)
+                'audioDurationSec': m.audioDurationSec,
             },
           )
           .toList();
@@ -245,6 +285,62 @@ class ChatService {
     await batch.commit();
   }
 
+  /// Sends a short voice message (AAC/M4A base64 encoded for free Spark tier).
+  static Future<void> sendVoiceMessage({
+    required String myUid,
+    required String myName,
+    String? myPhoto,
+    required String peerUid,
+    required String peerName,
+    String? peerPhoto,
+    required String audioBase64,
+    required int durationSec,
+    ChatMessage? replyTo,
+  }) async {
+    final ref = _chatsRef();
+    if (ref == null) {
+      throw StateError('Cloud service is not initialized.');
+    }
+    if (audioBase64.length > 345000) {
+      throw StateError('Voice message is too long. Please keep it under 45s.');
+    }
+    final chatId = ChatThread.chatIdFor(myUid, peerUid);
+    final participants = [myUid, peerUid]..sort();
+    const preview = 'Voice message';
+
+    final threadDoc = ref.doc(chatId);
+    final msgDoc = threadDoc.collection('messages').doc();
+
+    final msgPayload = <String, dynamic>{
+      'senderId': myUid,
+      'senderName': myName,
+      'text': preview,
+      'messageType': 'voice',
+      'audioBase64': audioBase64,
+      'audioDurationSec': durationSec.clamp(0, 120),
+      'createdAt': FieldValue.serverTimestamp(),
+      if (replyTo != null && !replyTo.isDeleted) ...{
+        'replyToId': replyTo.id,
+        'replyToSender': replyTo.senderName,
+        'replyToText': replyTo.text.length > 300
+            ? '${replyTo.text.substring(0, 300)}…'
+            : replyTo.text,
+      },
+    };
+
+    final batch = FirebaseFirestore.instance.batch();
+    batch.set(threadDoc, {
+      'participants': participants,
+      'participantNames': {myUid: myName, peerUid: peerName},
+      'participantPhotos': {myUid: myPhoto ?? '', peerUid: peerPhoto ?? ''},
+      'lastMessage': '🎤 $preview',
+      'lastSenderId': myUid,
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+    batch.set(msgDoc, msgPayload);
+    await batch.commit();
+  }
+
   /// Soft-deletes a message for both participants ("Delete for everyone").
   static Future<void> deleteMessageForEveryone({
     required String chatId,
@@ -258,6 +354,8 @@ class ChatService {
       'replyToId': null,
       'replyToSender': null,
       'replyToText': null,
+      'audioBase64': null,
+      'audioDurationSec': null,
     });
   }
 }
