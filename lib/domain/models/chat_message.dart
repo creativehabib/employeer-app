@@ -1,0 +1,105 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+class ChatMessage {
+  const ChatMessage({
+    required this.id,
+    required this.senderId,
+    required this.senderName,
+    required this.text,
+    this.createdAt,
+    this.replyToId,
+    this.replyToSender,
+    this.replyToText,
+    this.isDeleted = false,
+    this.isForwarded = false,
+  });
+
+  final String id;
+  final String senderId;
+  final String senderName;
+  final String text;
+  final DateTime? createdAt;
+  final String? replyToId;
+  final String? replyToSender;
+  final String? replyToText;
+  final bool isDeleted;
+  final bool isForwarded;
+
+  bool get hasReply =>
+      replyToText != null && replyToText!.trim().isNotEmpty && !isDeleted;
+
+  factory ChatMessage.fromMap(String id, Map<String, dynamic> map) {
+    return ChatMessage(
+      id: id,
+      senderId: (map['senderId'] as String?) ?? '',
+      senderName: (map['senderName'] as String?) ?? '',
+      text: (map['text'] as String?) ?? '',
+      createdAt: _parseTime(map['createdAt']),
+      replyToId: map['replyToId'] as String?,
+      replyToSender: map['replyToSender'] as String?,
+      replyToText: map['replyToText'] as String?,
+      isDeleted: (map['isDeleted'] as bool?) ?? false,
+      isForwarded: (map['isForwarded'] as bool?) ?? false,
+    );
+  }
+
+  static DateTime? _parseTime(dynamic value) {
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    return null;
+  }
+}
+
+class ChatThread {
+  const ChatThread({
+    required this.chatId,
+    required this.participants,
+    required this.participantNames,
+    required this.participantPhotos,
+    required this.lastMessage,
+    required this.lastSenderId,
+    this.updatedAt,
+  });
+
+  final String chatId;
+  final List<String> participants;
+  final Map<String, String> participantNames;
+  final Map<String, String> participantPhotos;
+  final String lastMessage;
+  final String lastSenderId;
+  final DateTime? updatedAt;
+
+  static String chatIdFor(String uidA, String uidB) {
+    final ids = [uidA.trim(), uidB.trim()]..sort();
+    return '${ids[0]}_${ids[1]}';
+  }
+
+  String peerUidFor(String myUid) {
+    for (final id in participants) {
+      if (id != myUid) return id;
+    }
+    return '';
+  }
+
+  factory ChatThread.fromMap(String id, Map<String, dynamic> map) {
+    final namesRaw = map['participantNames'];
+    final photosRaw = map['participantPhotos'];
+    final participantsRaw = map['participants'];
+
+    return ChatThread(
+      chatId: id,
+      participants: participantsRaw is List
+          ? participantsRaw.map((e) => e.toString()).toList()
+          : const [],
+      participantNames: namesRaw is Map
+          ? namesRaw.map((k, v) => MapEntry(k.toString(), v?.toString() ?? ''))
+          : const {},
+      participantPhotos: photosRaw is Map
+          ? photosRaw.map((k, v) => MapEntry(k.toString(), v?.toString() ?? ''))
+          : const {},
+      lastMessage: (map['lastMessage'] as String?) ?? '',
+      lastSenderId: (map['lastSenderId'] as String?) ?? '',
+      updatedAt: ChatMessage._parseTime(map['updatedAt']),
+    );
+  }
+}

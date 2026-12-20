@@ -1,0 +1,1443 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'package:employeer_app/data/services/chat_service.dart';
+import 'package:employeer_app/data/services/community_service.dart';
+import 'package:employeer_app/domain/models/call_session.dart';
+import 'package:employeer_app/domain/models/chat_message.dart';
+import 'package:employeer_app/domain/models/community_profile.dart';
+import 'package:employeer_app/domain/models/employee_profile.dart';
+import 'package:employeer_app/ui/core/app_strings.dart';
+import 'package:employeer_app/ui/core/app_theme.dart';
+import 'package:employeer_app/ui/core/time_format_helper.dart';
+import 'package:employeer_app/ui/core/widgets/profile_avatar.dart';
+import 'package:employeer_app/ui/features/community/view_models/call_controller.dart';
+import 'package:employeer_app/ui/features/community/views/call_screen.dart';
+import 'package:employeer_app/ui/features/community/views/colleague_info_screen.dart';
+
+/// Authentic WhatsApp-style 1-to-1 app-to-app chat screen powered by
+/// Cloud Firestore real-time snapshots.
+class ChatScreen extends StatefulWidget {
+  const ChatScreen({
+    super.key,
+    required this.myProfile,
+    required this.peer,
+    required this.languageController,
+    this.recentCalls = const [],
+    this.messagesStream,
+    this.onSendMessage,
+  });
+
+  final EmployeeProfile myProfile;
+  final CommunityProfile peer;
+  final LanguageController languageController;
+  final List<CallSession> recentCalls;
+  final Stream<List<ChatMessage>>? messagesStream;
+  final Future<void> Function(String text)? onSendMessage;
+
+  @override
+  State<ChatScreen> createState() => _ChatScreenState();
+}
+
+class _ChatScreenState extends State<ChatScreen> {
+  static const Color _waEmerald = Color(0xFF00A884);
+  static const Color _waChatBgLight = Color(0xFFEFEAE2);
+  static const Color _waChatBgDark = Color(0xFF0B141A);
+  static const Color _waOutLight = Color(0xFFD9FDD3);
+  static const Color _waOutDark = Color(0xFF005C4B);
+  static const Color _waInDark = Color(0xFF202C33);
+
+  final TextEditingController _textCtrl = TextEditingController();
+  final ScrollController _scrollCtrl = ScrollController();
+  final FocusNode _focusNode = FocusNode();
+  late final String _chatId;
+  Stream<List<ChatMessage>>? _stream;
+  List<ChatMessage> _cachedMessages = const [];
+  Set<String> _hiddenIds = {};
+  ChatMessage? _replyTo;
+  bool _sending = false;
+  bool _initializing = true;
+  bool _threadCreated = false;
+  bool _showEmojiPicker = false;
+  bool _hasText = false;
+  bool _chatMuted = false;
+  int _emojiTab = 0;
+
+  static const List<List<String>> _emojiGroups = [
+    [
+      '😀',
+      '😁',
+      '😂',
+      '🤣',
+      '😊',
+      '😍',
+      '🥰',
+      '😘',
+      '😅',
+      '😉',
+      '😎',
+      '😇',
+      '🙂',
+      '🤔',
+      '🤗',
+      '😐',
+      '😔',
+      '😢',
+      '😭',
+      '😡',
+      '😱',
+      '😴',
+      '🤒',
+      '🥳',
+    ],
+    [
+      '👋',
+      '🙏',
+      '🤝',
+      '👍',
+      '👎',
+      '👏',
+      '💪',
+      '👌',
+      '✌️',
+      '🤞',
+      '🙌',
+      '🫶',
+      '❤️',
+      '🧡',
+      '💚',
+      '💙',
+      '💜',
+      '🖤',
+      '💔',
+      '✨',
+      '🔥',
+      '💯',
+      '🎉',
+      '⭐',
+    ],
+    [
+      '✅',
+      '❌',
+      '⚠️',
+      'ℹ️',
+      '📅',
+      '⏰',
+      '📞',
+      '📧',
+      '💼',
+      '📄',
+      '📎',
+      '📌',
+      '📍',
+      '🏢',
+      '💰',
+      '🧾',
+      '☕',
+      '🍽️',
+      '🚗',
+      '🌧️',
+      '☀️',
+      '🌙',
+      '🕌',
+      '🤲',
+    ],
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _textCtrl.addListener(() {
+      final nonEmpty = _textCtrl.text.trim().isNotEmpty;
+      if (nonEmpty != _hasText && mounted) {
+        setState(() => _hasText = nonEmpty);
+      }
+    });
+    _focusNode.addListener(() {
+      if (_focusNode.hasFocus && _showEmojiPicker && mounted) {
+        setState(() => _showEmojiPicker = false);
+      }
+    });
+    _chatId = ChatThread.chatIdFor(widget.myProfile.id, widget.peer.uid);
+    if (widget.messagesStream != null) {
+      _stream = widget.messagesStream;
+      _initializing = false;
+      _threadCreated = true;
+    } else {
+      _bootstrapChat();
+    }
+  }
+
+  Future<void> _bootstrapChat() async {
+    final results = await Future.wait([
+      ChatService.loadCachedMessages(_chatId),
+      ChatService.loadHiddenMessageIds(_chatId),
+    ]);
+    final cached = results[0] as List<ChatMessage>;
+    final hidden = results[1] as Set<String>;
+    if (mounted) {
+      setState(() {
+        _hiddenIds = hidden;
+        if (cached.isNotEmpty) {
+          _cachedMessages = cached;
+        }
+      });
+      if (cached.isNotEmpty) _scrollToBottom();
+    }
+    await ChatService.markChatRead(_chatId);
+    final exists = await ChatService.threadExists(_chatId);
+    if (!mounted) return;
+    setState(() {
+      _threadCreated = exists;
+      _initializing = false;
+      if (exists) {
+        _stream = ChatService.watchMessages(_chatId);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    _textCtrl.dispose();
+    _scrollCtrl.dispose();
+    super.dispose();
+  }
+
+  void _toggleEmojiPicker() {
+    if (_showEmojiPicker) {
+      setState(() => _showEmojiPicker = false);
+      _focusNode.requestFocus();
+    } else {
+      _focusNode.unfocus();
+      setState(() => _showEmojiPicker = true);
+    }
+  }
+
+  void _insertEmoji(String emoji) {
+    final text = _textCtrl.text;
+    final sel = _textCtrl.selection;
+    final start = sel.start >= 0 ? sel.start : text.length;
+    final end = sel.end >= 0 ? sel.end : text.length;
+    final updated = text.replaceRange(start, end, emoji);
+    _textCtrl.value = TextEditingValue(
+      text: updated,
+      selection: TextSelection.collapsed(offset: start + emoji.length),
+    );
+  }
+
+  void _backspaceText() {
+    final text = _textCtrl.text;
+    if (text.isEmpty) return;
+    final chars = text.characters;
+    final updated = chars.take(chars.length - 1).toString();
+    _textCtrl.value = TextEditingValue(
+      text: updated,
+      selection: TextSelection.collapsed(offset: updated.length),
+    );
+  }
+
+  void _showFeatureNotice(String en, String bn) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text(widget.languageController.tr(en, bn)),
+        ),
+      );
+  }
+
+  void _openAttachmentSheet() {
+    final lang = widget.languageController;
+    final tokens = context.tokens;
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              lang.tr('Share Attachment', 'ফাইল বা মিডিয়া শেয়ার করুন'),
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                color: tokens.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 16),
+            GridView.count(
+              crossAxisCount: 3,
+              shrinkWrap: true,
+              mainAxisSpacing: 14,
+              crossAxisSpacing: 12,
+              childAspectRatio: 1.08,
+              physics: const NeverScrollableScrollPhysics(),
+              children: [
+                _AttachOption(
+                  icon: Icons.description_rounded,
+                  label: lang.tr('Document', 'ডকুমেন্ট'),
+                  color: const Color(0xFF5F66CD),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _showFeatureNotice(
+                      'Document sharing is ready to connect with local storage/upload.',
+                      'ডকুমেন্ট শেয়ারিং শীঘ্রই লোকাল স্টোরেজের সাথে যুক্ত করা হবে।',
+                    );
+                  },
+                ),
+                _AttachOption(
+                  icon: Icons.camera_alt_rounded,
+                  label: lang.tr('Camera', 'ক্যামেরা'),
+                  color: const Color(0xFFD3396D),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _showFeatureNotice(
+                      'Camera photo sharing will be connected next.',
+                      'ক্যামেরা থেকে ছবি পাঠানো শীঘ্রই যুক্ত হবে।',
+                    );
+                  },
+                ),
+                _AttachOption(
+                  icon: Icons.photo_library_rounded,
+                  label: lang.tr('Gallery', 'গ্যালারি'),
+                  color: const Color(0xFFAC44CF),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _showFeatureNotice(
+                      'Gallery image sharing will be connected next.',
+                      'গ্যালারি থেকে ছবি পাঠানো শীঘ্রই যুক্ত হবে।',
+                    );
+                  },
+                ),
+                _AttachOption(
+                  icon: Icons.headphones_rounded,
+                  label: lang.tr('Audio', 'অডিও'),
+                  color: const Color(0xFFEE7B22),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _showFeatureNotice(
+                      'Audio sharing will be connected next.',
+                      'অডিও শেয়ারিং শীঘ্রই যুক্ত হবে।',
+                    );
+                  },
+                ),
+                _AttachOption(
+                  icon: Icons.location_on_rounded,
+                  label: lang.tr('Location', 'লোকেশন'),
+                  color: _waEmerald,
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    final loc = [
+                      widget.myProfile.upazila,
+                      widget.myProfile.district,
+                    ].where((s) => s.trim().isNotEmpty).join(', ');
+                    if (loc.isNotEmpty) {
+                      _textCtrl.text = '📍 $loc';
+                    } else {
+                      _showFeatureNotice(
+                        'Add your location in Profile Setup first.',
+                        'প্রোফাইল সেটআপে আপনার জেলা ও উপজেলা যোগ করুন।',
+                      );
+                    }
+                  },
+                ),
+                _AttachOption(
+                  icon: Icons.person_rounded,
+                  label: lang.tr('Contact', 'কন্টাক্ট'),
+                  color: const Color(0xFF009DE2),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _openInfo();
+                  },
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _startCall({required bool isVideo}) {
+    final controller = CallController(
+      myUid: widget.myProfile.id,
+      myName: widget.myProfile.fullName,
+      myPhoto: widget.myProfile.photoBase64,
+      peerUid: widget.peer.uid,
+      peerName: widget.peer.fullName,
+      peerPhoto: widget.peer.photoBase64,
+      isVideo: isVideo,
+    );
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => CallScreen(
+          controller: controller,
+          languageController: widget.languageController,
+        ),
+      ),
+    );
+  }
+
+  void _openInfo() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ColleagueInfoScreen(
+          myProfile: widget.myProfile,
+          peer: widget.peer,
+          languageController: widget.languageController,
+          recentCalls: widget.recentCalls,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openForwardPicker(ChatMessage m) async {
+    final lang = widget.languageController;
+    final tokens = context.tokens;
+    var peers = await CommunityService.loadCachedProfiles();
+    if (peers.isEmpty) {
+      peers = await CommunityService.fetchProfiles();
+    }
+    final others = peers.where((p) => p.uid != widget.myProfile.id).toList();
+    if (!mounted) return;
+    if (others.isEmpty) {
+      _showFeatureNotice(
+        'No colleagues available to forward to.',
+        'ফরওয়ার্ড করার জন্য কোনো সহকর্মী পাওয়া যায়নি।',
+      );
+      return;
+    }
+
+    final target = await showModalBottomSheet<CommunityProfile>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+            child: Text(
+              lang.tr('Forward to...', 'ফরওয়ার্ড করুন...'),
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                color: tokens.textPrimary,
+              ),
+            ),
+          ),
+          Flexible(
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: others.length,
+              itemBuilder: (_, i) {
+                final p = others[i];
+                return ListTile(
+                  leading: ProfileAvatar(
+                    fullName: p.fullName,
+                    photoBase64: p.photoBase64,
+                    radius: 20,
+                    backgroundColor: _waEmerald.withValues(alpha: 0.14),
+                    foregroundColor: _waEmerald,
+                  ),
+                  title: Text(
+                    p.fullName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: p.designation.isNotEmpty
+                      ? Text(
+                          p.designation,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        )
+                      : null,
+                  onTap: () => Navigator.pop(ctx, p),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (target == null || !mounted) return;
+    try {
+      await ChatService.sendMessage(
+        myUid: widget.myProfile.id,
+        myName: widget.myProfile.fullName,
+        myPhoto: widget.myProfile.photoBase64,
+        peerUid: target.uid,
+        peerName: target.fullName,
+        peerPhoto: target.photoBase64,
+        text: m.text,
+        isForwarded: true,
+      );
+      if (mounted) {
+        _showFeatureNotice(
+          'Forwarded to ${target.fullName}.',
+          '${target.fullName}-কে ফরওয়ার্ড করা হয়েছে।',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        _showFeatureNotice(
+          'Could not forward message: $e',
+          'মেসেজ ফরওয়ার্ড করা যায়নি: $e',
+        );
+      }
+    }
+  }
+
+  void _openMessageActions(ChatMessage m, bool isMine) {
+    final lang = widget.languageController;
+    final tokens = context.tokens;
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (!m.isDeleted) ...[
+            ListTile(
+              leading: const Icon(Icons.reply_rounded, color: _waEmerald),
+              title: Text(lang.tr('Reply', 'রিপ্লাই')),
+              onTap: () {
+                Navigator.pop(ctx);
+                setState(() => _replyTo = m);
+                _focusNode.requestFocus();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.forward_rounded, color: _waEmerald),
+              title: Text(lang.tr('Forward', 'ফরওয়ার্ড')),
+              onTap: () {
+                Navigator.pop(ctx);
+                _openForwardPicker(m);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.share_rounded),
+              title: Text(lang.tr('Share', 'শেয়ার')),
+              onTap: () {
+                Navigator.pop(ctx);
+                Clipboard.setData(ClipboardData(text: m.text));
+                _showFeatureNotice(
+                  'Message copied to share.',
+                  'শেয়ার করার জন্য মেসেজ কপি করা হয়েছে।',
+                );
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.copy_rounded),
+              title: Text(lang.tr('Copy', 'কপি')),
+              onTap: () {
+                Navigator.pop(ctx);
+                Clipboard.setData(ClipboardData(text: m.text));
+                _showFeatureNotice('Message copied.', 'মেসেজ কপি করা হয়েছে।');
+              },
+            ),
+          ],
+          ListTile(
+            leading: Icon(Icons.delete_outline_rounded, color: tokens.error),
+            title: Text(
+              lang.tr('Delete for me', 'আমার কাছ থেকে মুছুন'),
+              style: TextStyle(color: tokens.error),
+            ),
+            onTap: () async {
+              Navigator.pop(ctx);
+              await ChatService.hideMessageLocally(_chatId, m.id);
+              if (mounted) {
+                setState(() => _hiddenIds = {..._hiddenIds, m.id});
+              }
+            },
+          ),
+          if (isMine && !m.isDeleted && !m.id.startsWith('local_'))
+            ListTile(
+              leading: Icon(Icons.delete_forever_rounded, color: tokens.error),
+              title: Text(
+                lang.tr('Delete for everyone', 'সবার কাছ থেকে মুছুন'),
+                style: TextStyle(
+                  color: tokens.error,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              onTap: () async {
+                Navigator.pop(ctx);
+                try {
+                  await ChatService.deleteMessageForEveryone(
+                    chatId: _chatId,
+                    messageId: m.id,
+                  );
+                } catch (e) {
+                  if (mounted) {
+                    _showFeatureNotice(
+                      'Could not delete for everyone: $e',
+                      'সবার কাছ থেকে মোছা যায়নি: $e',
+                    );
+                  }
+                }
+              },
+            ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _send() async {
+    final text = _textCtrl.text.trim();
+    if (text.isEmpty || _sending) return;
+    final replySnapshot = _replyTo;
+    setState(() {
+      _sending = true;
+      _replyTo = null;
+    });
+    _textCtrl.clear();
+
+    try {
+      if (widget.onSendMessage != null) {
+        await widget.onSendMessage!(text);
+      } else {
+        final optimistic = ChatMessage(
+          id: 'local_${DateTime.now().microsecondsSinceEpoch}',
+          senderId: widget.myProfile.id,
+          senderName: widget.myProfile.fullName,
+          text: text,
+          createdAt: DateTime.now(),
+          replyToId: replySnapshot?.id,
+          replyToSender: replySnapshot?.senderName,
+          replyToText: replySnapshot?.text,
+        );
+        setState(() {
+          _cachedMessages = [..._cachedMessages, optimistic];
+        });
+        await ChatService.sendMessage(
+          myUid: widget.myProfile.id,
+          myName: widget.myProfile.fullName,
+          myPhoto: widget.myProfile.photoBase64,
+          peerUid: widget.peer.uid,
+          peerName: widget.peer.fullName,
+          peerPhoto: widget.peer.photoBase64,
+          text: text,
+          replyTo: replySnapshot,
+        );
+        if (!_threadCreated && mounted) {
+          setState(() {
+            _threadCreated = true;
+            _stream = ChatService.watchMessages(_chatId);
+          });
+        }
+      }
+      _scrollToBottom();
+    } catch (e) {
+      if (mounted) {
+        _textCtrl.text = text;
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              behavior: SnackBarBehavior.floating,
+              backgroundColor: context.tokens.error,
+              content: Text(
+                widget.languageController.tr(
+                  'Could not send message: $e',
+                  'মেসেজ পাঠানো যায়নি: $e',
+                ),
+              ),
+            ),
+          );
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_scrollCtrl.hasClients) return;
+      _scrollCtrl.animateTo(
+        _scrollCtrl.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lang = widget.languageController;
+    final tokens = context.tokens;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bgColor = isDark ? _waChatBgDark : _waChatBgLight;
+    final peer = widget.peer;
+
+    return Scaffold(
+      backgroundColor: bgColor,
+      appBar: AppBar(
+        backgroundColor: tokens.surface,
+        elevation: 0.5,
+        titleSpacing: 0,
+        title: InkWell(
+          onTap: _openInfo,
+          child: Row(
+            children: [
+              ProfileAvatar(
+                fullName: peer.fullName,
+                photoBase64: peer.photoBase64,
+                radius: 19,
+                backgroundColor: _waEmerald.withValues(alpha: 0.14),
+                foregroundColor: _waEmerald,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      peer.fullName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                        color: tokens.textPrimary,
+                      ),
+                    ),
+                    if (peer.designation.isNotEmpty ||
+                        peer.organizationName.isNotEmpty)
+                      Text(
+                        [
+                          peer.designation,
+                          peer.organizationName,
+                        ].where((s) => s.trim().isNotEmpty).join(' • '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: tokens.textSecondary,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          IconButton(
+            onPressed: () => _startCall(isVideo: true),
+            icon: const Icon(Icons.videocam_rounded, size: 22),
+            tooltip: lang.tr('Video Call', 'ভিডিও কল'),
+          ),
+          IconButton(
+            onPressed: () => _startCall(isVideo: false),
+            icon: const Icon(Icons.call_rounded, size: 20),
+            tooltip: lang.tr('Voice Call', 'অডিও কল'),
+          ),
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert_rounded, size: 21),
+            tooltip: lang.tr('More options', 'আরও অপশন'),
+            onSelected: (value) async {
+              switch (value) {
+                case 'info':
+                  _openInfo();
+                case 'media':
+                  _showFeatureNotice(
+                    'Shared media & documents list will appear here once uploads are enabled.',
+                    'ফাইল ও মিডিয়া আপলোড চালু হলে এখানে শেয়ার করা ডকুমেন্ট দেখা যাবে।',
+                  );
+                case 'mute':
+                  setState(() => _chatMuted = !_chatMuted);
+                  _showFeatureNotice(
+                    _chatMuted
+                        ? 'Notifications muted for this chat.'
+                        : 'Notifications unmuted for this chat.',
+                    _chatMuted
+                        ? 'এই চ্যাটের নোটিফিকেশন মিউট করা হয়েছে।'
+                        : 'এই চ্যাটের নোটিফিকেশন চালু করা হয়েছে।',
+                  );
+                case 'clear_cache':
+                  await ChatService.saveCachedMessages(_chatId, const []);
+                  if (mounted) {
+                    setState(() => _cachedMessages = const []);
+                    _showFeatureNotice(
+                      'Local chat cache cleared from this phone.',
+                      'এই ফোনের লোকাল চ্যাট ক্যাশ পরিষ্কার করা হয়েছে।',
+                    );
+                  }
+              }
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'info',
+                child: Row(
+                  children: [
+                    const Icon(Icons.person_outline_rounded, size: 19),
+                    const SizedBox(width: 10),
+                    Text(lang.tr('View contact', 'প্রোফাইল দেখুন')),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 'media',
+                child: Row(
+                  children: [
+                    const Icon(Icons.perm_media_outlined, size: 19),
+                    const SizedBox(width: 10),
+                    Text(lang.tr('Media & docs', 'মিডিয়া ও ডকুমেন্টস')),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 'mute',
+                child: Row(
+                  children: [
+                    Icon(
+                      _chatMuted
+                          ? Icons.notifications_active_outlined
+                          : Icons.notifications_off_outlined,
+                      size: 19,
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      _chatMuted
+                          ? lang.tr('Unmute notifications', 'মিউট খুলুন')
+                          : lang.tr('Mute notifications', 'নোটিফিকেশন মিউট'),
+                    ),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 'clear_cache',
+                child: Row(
+                  children: [
+                    const Icon(Icons.cleaning_services_outlined, size: 19),
+                    const SizedBox(width: 10),
+                    Text(lang.tr('Clear local cache', 'লোকাল ক্যাশ মুছুন')),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: _initializing && _cachedMessages.isEmpty
+                ? const Center(child: CircularProgressIndicator())
+                : StreamBuilder<List<ChatMessage>>(
+                    stream: _stream ?? Stream.value(_cachedMessages),
+                    initialData: _cachedMessages.isEmpty
+                        ? null
+                        : _cachedMessages,
+                    builder: (context, snap) {
+                      final rawMessages =
+                          (snap.data != null && snap.data!.isNotEmpty)
+                          ? snap.data!
+                          : _cachedMessages;
+                      final messages = rawMessages
+                          .where((m) => !_hiddenIds.contains(m.id))
+                          .toList();
+                      if (snap.connectionState == ConnectionState.waiting &&
+                          !snap.hasError &&
+                          _threadCreated &&
+                          messages.isEmpty) {
+                        return const Center(child: CircularProgressIndicator());
+                      }
+                      if (messages.isEmpty) {
+                        return Center(
+                          child: Container(
+                            margin: const EdgeInsets.all(24),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? _waInDark.withValues(alpha: 0.9)
+                                  : Colors.white.withValues(alpha: 0.92),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.lock_rounded,
+                                  size: 14,
+                                  color: _waEmerald,
+                                ),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    lang.tr(
+                                      'Start an in-app chat with ${peer.fullName}.',
+                                      '${peer.fullName}-এর সাথে ইন-অ্যাপ চ্যাট শুরু করুন।',
+                                    ),
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      color: tokens.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }
+
+                      return ListView.builder(
+                        controller: _scrollCtrl,
+                        padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+                        itemCount: messages.length,
+                        itemBuilder: (context, i) {
+                          final m = messages[i];
+                          final isMine = m.senderId == widget.myProfile.id;
+                          final bubbleColor = isMine
+                              ? (isDark ? _waOutDark : _waOutLight)
+                              : (isDark ? _waInDark : Colors.white);
+                          final timeStr = m.createdAt != null
+                              ? TimeFormatHelper.formatTime(m.createdAt!)
+                              : '';
+
+                          return Align(
+                            alignment: isMine
+                                ? Alignment.centerRight
+                                : Alignment.centerLeft,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                if (isMine && m.isForwarded && !m.isDeleted)
+                                  IconButton(
+                                    visualDensity: VisualDensity.compact,
+                                    iconSize: 18,
+                                    color: tokens.textSecondary,
+                                    tooltip: lang.tr('Forward', 'ফরওয়ার্ড'),
+                                    onPressed: () => _openForwardPicker(m),
+                                    icon: const Icon(Icons.forward_rounded),
+                                  ),
+                                GestureDetector(
+                                  onLongPress: () =>
+                                      _openMessageActions(m, isMine),
+                                  child: Container(
+                                    margin: const EdgeInsets.only(bottom: 6),
+                                    padding: const EdgeInsets.fromLTRB(
+                                      12,
+                                      8,
+                                      10,
+                                      6,
+                                    ),
+                                    constraints: BoxConstraints(
+                                      maxWidth:
+                                          MediaQuery.of(context).size.width *
+                                          0.76,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: bubbleColor,
+                                      borderRadius: BorderRadius.only(
+                                        topLeft: const Radius.circular(14),
+                                        topRight: const Radius.circular(14),
+                                        bottomLeft: Radius.circular(
+                                          isMine ? 14 : 4,
+                                        ),
+                                        bottomRight: Radius.circular(
+                                          isMine ? 4 : 14,
+                                        ),
+                                      ),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Colors.black.withValues(
+                                            alpha: 0.05,
+                                          ),
+                                          blurRadius: 2,
+                                          offset: const Offset(0, 1),
+                                        ),
+                                      ],
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.end,
+                                      children: [
+                                        if (m.isForwarded && !m.isDeleted)
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              bottom: 3,
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  Icons.forward_rounded,
+                                                  size: 13,
+                                                  color: isDark
+                                                      ? Colors.white60
+                                                      : const Color(0xFF667781),
+                                                ),
+                                                const SizedBox(width: 4),
+                                                Text(
+                                                  lang.tr(
+                                                    'Forwarded',
+                                                    'ফরওয়ার্ডকৃত',
+                                                  ),
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    fontStyle: FontStyle.italic,
+                                                    color: isDark
+                                                        ? Colors.white60
+                                                        : const Color(
+                                                            0xFF667781,
+                                                          ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        if (m.hasReply)
+                                          Container(
+                                            margin: const EdgeInsets.only(
+                                              bottom: 6,
+                                            ),
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 5,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: Colors.black.withValues(
+                                                alpha: isDark ? 0.22 : 0.05,
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                              border: const Border(
+                                                left: BorderSide(
+                                                  color: _waEmerald,
+                                                  width: 3,
+                                                ),
+                                              ),
+                                            ),
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  m.replyToSender ?? '',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    fontSize: 11.5,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: _waEmerald,
+                                                  ),
+                                                ),
+                                                Text(
+                                                  m.replyToText ?? '',
+                                                  maxLines: 2,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    color: isDark
+                                                        ? Colors.white70
+                                                        : const Color(
+                                                            0xFF54656F,
+                                                          ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        if (m.isDeleted)
+                                          Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                Icons.block_rounded,
+                                                size: 14,
+                                                color: isDark
+                                                    ? Colors.white54
+                                                    : const Color(0xFF667781),
+                                              ),
+                                              const SizedBox(width: 5),
+                                              Text(
+                                                lang.tr(
+                                                  'This message was deleted',
+                                                  'এই মেসেজটি মুছে ফেলা হয়েছে',
+                                                ),
+                                                style: TextStyle(
+                                                  fontSize: 13.5,
+                                                  fontStyle: FontStyle.italic,
+                                                  color: isDark
+                                                      ? Colors.white60
+                                                      : const Color(0xFF667781),
+                                                ),
+                                              ),
+                                            ],
+                                          )
+                                        else
+                                          Text(
+                                            m.text,
+                                            style: TextStyle(
+                                              fontSize: 14.5,
+                                              color: isDark
+                                                  ? Colors.white
+                                                  : const Color(0xFF111B21),
+                                            ),
+                                          ),
+                                        if (timeStr.isNotEmpty) ...[
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            timeStr,
+                                            style: TextStyle(
+                                              fontSize: 10.5,
+                                              color: isDark
+                                                  ? Colors.white60
+                                                  : const Color(0xFF667781),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                if (!isMine && m.isForwarded && !m.isDeleted)
+                                  IconButton(
+                                    visualDensity: VisualDensity.compact,
+                                    iconSize: 18,
+                                    color: tokens.textSecondary,
+                                    tooltip: lang.tr('Forward', 'ফরওয়ার্ড'),
+                                    onPressed: () => _openForwardPicker(m),
+                                    icon: const Icon(Icons.forward_rounded),
+                                  ),
+                              ],
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
+          ),
+          SafeArea(
+            top: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_replyTo != null)
+                  Container(
+                    margin: const EdgeInsets.fromLTRB(10, 4, 10, 0),
+                    padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+                    decoration: BoxDecoration(
+                      color: isDark ? _waInDark : Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: const Border(
+                        left: BorderSide(color: _waEmerald, width: 4),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _replyTo!.senderId == widget.myProfile.id
+                                    ? lang.tr('You', 'আপনি')
+                                    : _replyTo!.senderName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: _waEmerald,
+                                ),
+                              ),
+                              Text(
+                                _replyTo!.text,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: tokens.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                          onPressed: () => setState(() => _replyTo = null),
+                        ),
+                      ],
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: isDark ? _waInDark : Colors.white,
+                            borderRadius: BorderRadius.circular(26),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.06),
+                                blurRadius: 3,
+                                offset: const Offset(0, 1),
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              IconButton(
+                                onPressed: _toggleEmojiPicker,
+                                icon: Icon(
+                                  _showEmojiPicker
+                                      ? Icons.keyboard_rounded
+                                      : Icons.emoji_emotions_outlined,
+                                  color: tokens.textSecondary,
+                                  size: 23,
+                                ),
+                                tooltip: lang.tr('Emoji', 'ইমোজি'),
+                              ),
+                              Expanded(
+                                child: TextField(
+                                  controller: _textCtrl,
+                                  focusNode: _focusNode,
+                                  minLines: 1,
+                                  maxLines: 4,
+                                  textInputAction: TextInputAction.send,
+                                  onSubmitted: (_) => _send(),
+                                  decoration: InputDecoration(
+                                    hintText: lang.tr(
+                                      'Message',
+                                      'মেসেজ লিখুন...',
+                                    ),
+                                    border: InputBorder.none,
+                                    enabledBorder: InputBorder.none,
+                                    focusedBorder: InputBorder.none,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                      vertical: 12,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                onPressed: _openAttachmentSheet,
+                                icon: Transform.rotate(
+                                  angle: 0.78,
+                                  child: Icon(
+                                    Icons.attach_file_rounded,
+                                    color: tokens.textSecondary,
+                                    size: 22,
+                                  ),
+                                ),
+                                tooltip: lang.tr('Attach', 'ফাইল সংযুক্তি'),
+                              ),
+                              if (!_hasText)
+                                IconButton(
+                                  onPressed: () => _showFeatureNotice(
+                                    'Camera photo sharing will be connected next.',
+                                    'ক্যামেরা থেকে ছবি পাঠানো শীঘ্রই যুক্ত হবে।',
+                                  ),
+                                  icon: Icon(
+                                    Icons.camera_alt_outlined,
+                                    color: tokens.textSecondary,
+                                    size: 22,
+                                  ),
+                                  tooltip: lang.tr('Camera', 'ক্যামেরা'),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(26),
+                        onTap: _hasText
+                            ? _send
+                            : () => _showFeatureNotice(
+                                'Voice message recording will be connected next.',
+                                'ভয়েস মেসেজ রেকর্ডিং শীঘ্রই যুক্ত হবে।',
+                              ),
+                        child: Container(
+                          width: 48,
+                          height: 48,
+                          decoration: const BoxDecoration(
+                            color: _waEmerald,
+                            shape: BoxShape.circle,
+                          ),
+                          child: _sending
+                              ? const Padding(
+                                  padding: EdgeInsets.all(13),
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : Icon(
+                                  _hasText
+                                      ? Icons.send_rounded
+                                      : Icons.mic_rounded,
+                                  color: Colors.white,
+                                  size: 22,
+                                ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (_showEmojiPicker)
+                  Container(
+                    height: 235,
+                    color: isDark ? _waInDark : const Color(0xFFF0F2F5),
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            _EmojiTabButton(
+                              icon: Icons.emoji_emotions_outlined,
+                              selected: _emojiTab == 0,
+                              onTap: () => setState(() => _emojiTab = 0),
+                            ),
+                            _EmojiTabButton(
+                              icon: Icons.favorite_border_rounded,
+                              selected: _emojiTab == 1,
+                              onTap: () => setState(() => _emojiTab = 1),
+                            ),
+                            _EmojiTabButton(
+                              icon: Icons.work_outline_rounded,
+                              selected: _emojiTab == 2,
+                              onTap: () => setState(() => _emojiTab = 2),
+                            ),
+                            const Spacer(),
+                            IconButton(
+                              onPressed: _backspaceText,
+                              icon: Icon(
+                                Icons.backspace_outlined,
+                                size: 20,
+                                color: tokens.textSecondary,
+                              ),
+                              tooltip: lang.tr('Delete', 'মুছুন'),
+                            ),
+                          ],
+                        ),
+                        const Divider(height: 1),
+                        Expanded(
+                          child: GridView.builder(
+                            padding: const EdgeInsets.all(10),
+                            gridDelegate:
+                                const SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: 8,
+                                  mainAxisSpacing: 6,
+                                  crossAxisSpacing: 4,
+                                ),
+                            itemCount: _emojiGroups[_emojiTab].length,
+                            itemBuilder: (_, idx) {
+                              final emoji = _emojiGroups[_emojiTab][idx];
+                              return InkWell(
+                                borderRadius: BorderRadius.circular(10),
+                                onTap: () => _insertEmoji(emoji),
+                                child: Center(
+                                  child: Text(
+                                    emoji,
+                                    style: const TextStyle(fontSize: 23),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EmojiTabButton extends StatelessWidget {
+  const _EmojiTabButton({
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected
+        ? const Color(0xFF00A884)
+        : context.tokens.textSecondary;
+    return IconButton(
+      onPressed: onTap,
+      icon: Icon(icon, size: 22, color: color),
+    );
+  }
+}
+
+class _AttachOption extends StatelessWidget {
+  const _AttachOption({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: onTap,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            child: Icon(icon, color: Colors.white, size: 24),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: context.tokens.textPrimary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -11,6 +11,7 @@ class CommunityProfile {
     required this.fullName,
     required this.designation,
     required this.organizationName,
+    this.department = '',
     required this.organizationType,
     this.division = '',
     this.district = '',
@@ -27,6 +28,7 @@ class CommunityProfile {
   final String fullName;
   final String designation;
   final String organizationName;
+  final String department;
   final OrganizationType organizationType;
   final String division;
   final String district;
@@ -50,6 +52,7 @@ class CommunityProfile {
       fullName: p.fullName,
       designation: p.designation,
       organizationName: p.organizationName,
+      department: p.department,
       organizationType: p.organizationType,
       division: p.division,
       district: p.district,
@@ -71,6 +74,11 @@ class CommunityProfile {
     final theirOrg = organizationName.trim().toLowerCase();
     if (myOrg.isNotEmpty && myOrg == theirOrg) {
       score += 100;
+    }
+    final myDept = me.department.trim().toLowerCase();
+    final theirDept = department.trim().toLowerCase();
+    if (myDept.isNotEmpty && myDept == theirDept) {
+      score += (myOrg.isNotEmpty && myOrg == theirOrg) ? 40 : 20;
     }
     final myUpazila = me.upazila.trim().toLowerCase();
     final theirUpazila = upazila.trim().toLowerCase();
@@ -119,6 +127,7 @@ class CommunityProfile {
     'fullName': fullName,
     'designation': designation,
     'organizationName': organizationName,
+    'department': department,
     'organizationType': organizationType.name,
     'division': division,
     'district': district,
@@ -143,6 +152,7 @@ class CommunityProfile {
       fullName: map['fullName']?.toString() ?? '',
       designation: map['designation']?.toString() ?? '',
       organizationName: map['organizationName']?.toString() ?? '',
+      department: map['department']?.toString() ?? '',
       organizationType: orgType,
       division: map['division']?.toString() ?? '',
       district: map['district']?.toString() ?? '',

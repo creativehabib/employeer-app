@@ -213,8 +213,9 @@ class _AppUpdateCardContentState extends State<_AppUpdateCardContent> {
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isForce = info.isForceUpdate;
-    final headerColor = isForce ? const Color(0xFF991B1B) : cs.primary;
-    final accentColor = isForce ? AppTheme.dangerRed : cs.primary;
+    final tokens = context.tokens;
+    final headerColor = isForce ? tokens.deep : cs.primary;
+    final accentColor = cs.primary;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -233,7 +234,7 @@ class _AppUpdateCardContentState extends State<_AppUpdateCardContent> {
                 ),
                 child: Icon(
                   isForce
-                      ? Icons.security_update_warning_rounded
+                      ? Icons.system_update_rounded
                       : Icons.rocket_launch_rounded,
                   color: Colors.white,
                   size: 30,
@@ -250,7 +251,9 @@ class _AppUpdateCardContentState extends State<_AppUpdateCardContent> {
                         vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.2),
+                        color: isForce
+                            ? tokens.warning.withValues(alpha: 0.95)
+                            : Colors.white.withValues(alpha: 0.2),
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Text(
@@ -298,23 +301,38 @@ class _AppUpdateCardContentState extends State<_AppUpdateCardContent> {
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: AppTheme.dangerRed.withValues(alpha: 0.08),
+                          color: tokens.warningSoft,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: AppTheme.dangerRed.withValues(alpha: 0.3),
+                            color: tokens.warning.withValues(alpha: 0.35),
                           ),
                         ),
-                        child: Text(
-                          lang.tr(
-                            'Please update the app to continue. You cannot use any features until you install the latest version.',
-                            'অনুগ্রহ করে অ্যাপটি আপডেট করুন। নতুন ভার্সন ইনস্টল না করা পর্যন্ত আপনি অ্যাপের কোনো কাজ করতে পারবেন না।',
-                          ),
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: AppTheme.dangerRed,
-                            fontWeight: FontWeight.w600,
-                            height: 1.4,
-                          ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.info_outline_rounded,
+                              size: 18,
+                              color: tokens.warning,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                lang.tr(
+                                  'Please update the app to continue. You cannot use any features until you install the latest version.',
+                                  'অনুগ্রহ করে অ্যাপটি আপডেট করুন। নতুন ভার্সন ইনস্টল না করা পর্যন্ত আপনি অ্যাপের কোনো কাজ করতে পারবেন না।',
+                                ),
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: isDark
+                                      ? Colors.white
+                                      : tokens.textPrimary,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.4,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       const SizedBox(height: 12),

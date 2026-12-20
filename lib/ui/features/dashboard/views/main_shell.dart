@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:employeer_app/data/repositories/employee_repository.dart';
 import 'package:employeer_app/data/services/app_update_service.dart';
+import 'package:employeer_app/data/services/call_service.dart';
+import 'package:employeer_app/domain/models/call_session.dart';
 import 'package:employeer_app/domain/models/employee_profile.dart';
 import 'package:employeer_app/ui/core/app_strings.dart';
 import 'package:employeer_app/ui/core/app_theme.dart';
@@ -9,6 +13,9 @@ import 'package:employeer_app/ui/core/widgets/language_toggle_button.dart';
 import 'package:employeer_app/ui/features/admin/views/admin_panel_screen.dart';
 import 'package:employeer_app/ui/features/auth/view_models/auth_view_model.dart';
 import 'package:employeer_app/ui/features/auth/views/profile_setup_screen.dart';
+import 'package:employeer_app/ui/features/community/view_models/call_controller.dart';
+import 'package:employeer_app/ui/features/community/views/call_screen.dart';
+import 'package:employeer_app/ui/features/community/widgets/incoming_call_dialog.dart';
 import 'package:employeer_app/ui/features/dashboard/view_models/employee_view_model.dart';
 import 'package:employeer_app/ui/features/dashboard/views/dashboard_screen.dart';
 import 'package:employeer_app/ui/features/dashboard/widgets/custom_bottom_navigation_bar.dart';
@@ -39,6 +46,9 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   late final EmployeeViewModel _employeeVm;
+  StreamSubscription<CallSession?>? _incomingCallSub;
+  String? _activeIncomingCallId;
+  bool _incomingDialogOpen = false;
   int _selectedIndex = 0;
   String? _handledUpdateKey;
   bool _suspensionHandled = false;
@@ -52,6 +62,68 @@ class _MainShellState extends State<MainShell> {
     );
     _employeeVm.addListener(_handleAppUpdateSignal);
     _employeeVm.loadWorkspace();
+    _incomingCallSub = CallService.watchIncomingCall(
+      widget.profile.id,
+    ).listen(_handleIncomingCall);
+  }
+
+  void _handleIncomingCall(CallSession? session) {
+    if (!mounted) return;
+    if (session == null) {
+      if (_incomingDialogOpen && Navigator.of(context).canPop()) {
+        _incomingDialogOpen = false;
+        _activeIncomingCallId = null;
+        Navigator.of(context).pop();
+      }
+      return;
+    }
+    if (_activeIncomingCallId == session.callId || _incomingDialogOpen) return;
+    _activeIncomingCallId = session.callId;
+    _incomingDialogOpen = true;
+
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => IncomingCallDialog(
+        session: session,
+        languageController: widget.languageController,
+        onDecline: () async {
+          _incomingDialogOpen = false;
+          if (Navigator.of(ctx).canPop()) {
+            Navigator.of(ctx).pop();
+          }
+          await CallService.updateStatus(session.callId, CallStatus.rejected);
+        },
+        onAccept: () {
+          _incomingDialogOpen = false;
+          if (Navigator.of(ctx).canPop()) {
+            Navigator.of(ctx).pop();
+          }
+          final me = _employeeVm.profile;
+          final controller = CallController(
+            myUid: me.id,
+            myName: me.fullName,
+            myPhoto: me.photoBase64,
+            peerUid: session.callerId,
+            peerName: session.callerName,
+            peerPhoto: session.callerPhoto,
+            isVideo: session.isVideo,
+            incomingSession: session,
+          );
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              fullscreenDialog: true,
+              builder: (_) => CallScreen(
+                controller: controller,
+                languageController: widget.languageController,
+              ),
+            ),
+          );
+        },
+      ),
+    ).whenComplete(() {
+      _incomingDialogOpen = false;
+    });
   }
 
   void _handleAppUpdateSignal() {
@@ -101,6 +173,7 @@ class _MainShellState extends State<MainShell> {
 
   @override
   void dispose() {
+    _incomingCallSub?.cancel();
     _employeeVm
       ..removeListener(_handleAppUpdateSignal)
       ..dispose();

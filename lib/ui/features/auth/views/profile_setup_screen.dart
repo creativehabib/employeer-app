@@ -12,6 +12,7 @@ import 'package:employeer_app/ui/core/bn_formatters.dart';
 import 'package:employeer_app/ui/core/widgets/pay_scale_allowances_field.dart';
 import 'package:employeer_app/ui/core/widgets/retirement_age_field.dart';
 import 'package:employeer_app/ui/core/widgets/shared_ui.dart';
+import 'package:employeer_app/ui/features/auth/widgets/department_selector_field.dart';
 import 'package:employeer_app/ui/features/auth/widgets/expandable_form_section.dart';
 import 'package:employeer_app/ui/features/auth/widgets/live_salary_preview_card.dart';
 import 'package:employeer_app/ui/features/auth/widgets/location_selector_field.dart';
@@ -63,6 +64,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
   late String _division;
   late String _district;
   late String _upazila;
+  late String _department;
   late int _childrenCount;
   late DateTime _dob;
   late DateTime _joiningDate;
@@ -118,6 +120,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     _division = p.division;
     _district = p.district;
     _upazila = p.upazila;
+    _department = p.department;
     _childrenCount = p.childrenCount;
     _dob = p.dateOfBirth;
     _joiningDate = p.joiningDate;
@@ -190,6 +193,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       division: _division,
       district: _district,
       upazila: _upazila,
+      department: _department,
       childrenCount: _childrenCount,
       createdAt: widget.profile.createdAt ?? DateTime.now(),
       houseRentPercent: BdPayScaleData.calculateHouseRent(
@@ -634,6 +638,15 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                             });
                           }
                         },
+                      ),
+                      const SizedBox(height: 12),
+                      DepartmentSelectorField(
+                        value: _department,
+                        lang: lang,
+                        onChanged: (dept) => setState(() {
+                          _department = dept;
+                          _isDirty = true;
+                        }),
                       ),
                       const SizedBox(height: 12),
                       LocationSelectorField(

@@ -30,6 +30,7 @@ class EmployeeProfile {
     this.phone = '',
     required this.designation,
     required this.organizationName,
+    this.department = '',
     required this.organizationType,
     required this.dateOfBirth,
     required this.joiningDate,
@@ -64,6 +65,7 @@ class EmployeeProfile {
   final String phone;
   final String designation;
   final String organizationName;
+  final String department;
   final OrganizationType organizationType;
   final DateTime dateOfBirth;
   final DateTime joiningDate;
@@ -102,6 +104,7 @@ class EmployeeProfile {
     String? phone,
     String? designation,
     String? organizationName,
+    String? department,
     OrganizationType? organizationType,
     DateTime? dateOfBirth,
     DateTime? joiningDate,
@@ -139,6 +142,7 @@ class EmployeeProfile {
       phone: phone ?? this.phone,
       designation: designation ?? this.designation,
       organizationName: organizationName ?? this.organizationName,
+      department: department ?? this.department,
       organizationType: organizationType ?? this.organizationType,
       dateOfBirth: dateOfBirth ?? this.dateOfBirth,
       joiningDate: joiningDate ?? this.joiningDate,
@@ -180,6 +184,7 @@ class EmployeeProfile {
     'phone': phone,
     'designation': designation,
     'organizationName': organizationName,
+    'department': department,
     'organizationType': organizationType.name,
     'dateOfBirth': dateOfBirth.toIso8601String(),
     'joiningDate': joiningDate.toIso8601String(),
@@ -231,6 +236,7 @@ class EmployeeProfile {
       phone: map['phone'] as String? ?? '',
       designation: map['designation'] as String? ?? '',
       organizationName: map['organizationName'] as String? ?? '',
+      department: map['department'] as String? ?? '',
       organizationType: orgType,
       dateOfBirth: DateTime.parse(map['dateOfBirth'] as String),
       joiningDate: DateTime.parse(map['joiningDate'] as String),
