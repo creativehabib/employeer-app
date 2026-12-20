@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
+import 'package:employeer_app/data/services/ringtone_service.dart';
 import 'package:employeer_app/domain/models/call_session.dart';
 import 'package:employeer_app/ui/core/app_strings.dart';
 import 'package:employeer_app/ui/features/community/view_models/call_controller.dart';
@@ -40,11 +41,17 @@ class _CallScreenState extends State<CallScreen>
     )..repeat();
     widget.controller.addListener(_onCallChanged);
     widget.controller.initialize();
+    if (!widget.controller.isIncoming) {
+      RingtoneService.startRingback();
+    }
   }
 
   void _onCallChanged() {
     if (!mounted) return;
     final status = widget.controller.status;
+    if (status != CallStatus.ringing) {
+      RingtoneService.stop();
+    }
     if ((status == CallStatus.rejected ||
             status == CallStatus.ended ||
             status == CallStatus.missed) &&
@@ -60,6 +67,7 @@ class _CallScreenState extends State<CallScreen>
 
   @override
   void dispose() {
+    RingtoneService.stop();
     _pulseCtrl.dispose();
     widget.controller.removeListener(_onCallChanged);
     widget.controller.dispose();

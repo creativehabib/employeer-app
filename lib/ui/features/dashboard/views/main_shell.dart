@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:employeer_app/data/repositories/employee_repository.dart';
 import 'package:employeer_app/data/services/app_update_service.dart';
 import 'package:employeer_app/data/services/call_service.dart';
+import 'package:employeer_app/data/services/ringtone_service.dart';
 import 'package:employeer_app/domain/models/call_session.dart';
 import 'package:employeer_app/domain/models/employee_profile.dart';
 import 'package:employeer_app/ui/core/app_strings.dart';
@@ -78,6 +79,7 @@ class _MainShellState extends State<MainShell> {
   void _handleIncomingCall(CallSession? session) {
     if (!mounted) return;
     if (session == null) {
+      RingtoneService.stop();
       if (_incomingDialogOpen && Navigator.of(context).canPop()) {
         _incomingDialogOpen = false;
         _activeIncomingCallId = null;
@@ -88,6 +90,7 @@ class _MainShellState extends State<MainShell> {
     if (_activeIncomingCallId == session.callId || _incomingDialogOpen) return;
     _activeIncomingCallId = session.callId;
     _incomingDialogOpen = true;
+    RingtoneService.startIncomingRingtone();
 
     showDialog<void>(
       context: context,
@@ -96,6 +99,7 @@ class _MainShellState extends State<MainShell> {
         session: session,
         languageController: widget.languageController,
         onDecline: () async {
+          RingtoneService.stop();
           _incomingDialogOpen = false;
           if (Navigator.of(ctx).canPop()) {
             Navigator.of(ctx).pop();
@@ -103,6 +107,7 @@ class _MainShellState extends State<MainShell> {
           await CallService.updateStatus(session.callId, CallStatus.rejected);
         },
         onAccept: () {
+          RingtoneService.stop();
           _incomingDialogOpen = false;
           if (Navigator.of(ctx).canPop()) {
             Navigator.of(ctx).pop();
@@ -130,6 +135,7 @@ class _MainShellState extends State<MainShell> {
         },
       ),
     ).whenComplete(() {
+      RingtoneService.stop();
       _incomingDialogOpen = false;
     });
   }
