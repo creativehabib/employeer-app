@@ -31,6 +31,7 @@ class _CallScreenState extends State<CallScreen>
 
   late final AnimationController _pulseCtrl;
   bool _closing = false;
+  bool _swapLocalAndRemote = false;
   Offset? _pipPosition;
 
   @override
@@ -139,6 +140,7 @@ class _CallScreenState extends State<CallScreen>
       builder: (context, _) {
         final c = widget.controller;
         final showRemoteVideo = c.isVideo && c.hasRemoteVideo;
+        final swapActive = showRemoteVideo && _swapLocalAndRemote;
         final isRinging = c.status == CallStatus.ringing;
 
         return PopScope(
@@ -157,7 +159,8 @@ class _CallScreenState extends State<CallScreen>
               children: [
                 if (showRemoteVideo)
                   RTCVideoView(
-                    c.remoteRenderer,
+                    swapActive ? c.localRenderer : c.remoteRenderer,
+                    mirror: swapActive,
                     objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
                   )
                 else
@@ -294,8 +297,8 @@ class _CallScreenState extends State<CallScreen>
                   ),
                 ),
 
-                // Draggable local camera PiP for video calls
-                if (c.isVideo && c.cameraEnabled)
+                // Draggable & tappable-to-swap PiP window for video calls
+                if (c.isVideo && (c.cameraEnabled || swapActive))
                   Builder(
                     builder: (context) {
                       const double pipW = 104;
@@ -322,6 +325,12 @@ class _CallScreenState extends State<CallScreen>
                         width: pipW,
                         height: pipH,
                         child: GestureDetector(
+                          onTap: showRemoteVideo
+                              ? () => setState(
+                                  () => _swapLocalAndRemote =
+                                      !_swapLocalAndRemote,
+                                )
+                              : null,
                           onPanUpdate: (details) {
                             setState(() {
                               _pipPosition = Offset(
@@ -349,8 +358,8 @@ class _CallScreenState extends State<CallScreen>
                                 ],
                               ),
                               child: RTCVideoView(
-                                c.localRenderer,
-                                mirror: true,
+                                swapActive ? c.remoteRenderer : c.localRenderer,
+                                mirror: !swapActive,
                                 objectFit: RTCVideoViewObjectFit
                                     .RTCVideoViewObjectFitCover,
                               ),

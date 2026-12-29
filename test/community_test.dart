@@ -344,14 +344,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(sentText, 'Walikum Assalam');
 
-    // Long press opens WhatsApp-style Reply / Copy / Delete sheet
+    // Long press enters WhatsApp-style multi-select mode with reaction bar
     await tester.longPress(find.text('Hello Habib!'));
     await tester.pumpAndSettle();
-    expect(find.text('Reply'), findsOneWidget);
-    expect(find.text('Copy'), findsOneWidget);
-    expect(find.text('Delete for me'), findsOneWidget);
+    expect(find.text('1'), findsOneWidget);
+    expect(find.byTooltip('Reply'), findsOneWidget);
+    expect(find.byTooltip('Star'), findsOneWidget);
+    expect(find.byTooltip('Delete'), findsOneWidget);
+    expect(find.byTooltip('Forward'), findsOneWidget);
+    expect(find.text('❤️'), findsOneWidget);
 
-    await tester.tap(find.text('Reply'));
+    await tester.tap(find.byTooltip('Reply'));
     await tester.pumpAndSettle();
     expect(find.text('Amina Khatun'), findsWidgets);
   });

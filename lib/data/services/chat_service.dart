@@ -9,9 +9,55 @@ class ChatService {
   static const String chatsCollection = 'chats';
   static const String _cachePrefix = 'local_chat_messages_v1_';
   static const String _hiddenPrefix = 'local_chat_hidden_v1_';
+  static const String _starredPrefix = 'local_chat_starred_v1_';
+  static const String _reactionsPrefix = 'local_chat_reactions_v1_';
   static const String _lastReadPrefix = 'local_chat_last_read_v1_';
+
+  static Future<Map<String, String>> loadReactions(String chatId) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('$_reactionsPrefix$chatId');
+      if (raw == null || raw.isEmpty) return {};
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return {};
+      return decoded.map((k, v) => MapEntry(k.toString(), v.toString()));
+    } catch (_) {
+      return {};
+    }
+  }
+
+  static Future<void> saveReactions(
+    String chatId,
+    Map<String, String> reactions,
+  ) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('$_reactionsPrefix$chatId', jsonEncode(reactions));
+    } catch (_) {}
+  }
+
   static const String _use24HourKey = 'community_use_24_hour_v1';
   static const int _maxCachedPerChat = 200;
+
+  static Future<Set<String>> loadStarredMessageIds(String chatId) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final list = prefs.getStringList('$_starredPrefix$chatId');
+      return list == null ? <String>{} : list.toSet();
+    } catch (_) {
+      return <String>{};
+    }
+  }
+
+  static Future<void> saveStarredMessageIds(
+    String chatId,
+    Set<String> ids,
+  ) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList('$_starredPrefix$chatId', ids.toList());
+    } catch (_) {}
+  }
 
   static Future<bool> loadUse24Hour() async {
     try {

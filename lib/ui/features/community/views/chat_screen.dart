@@ -63,6 +63,21 @@ class _ChatScreenState extends State<ChatScreen> {
   Stream<List<ChatMessage>>? _stream;
   List<ChatMessage> _cachedMessages = const [];
   Set<String> _hiddenIds = {};
+  Set<String> _starredIds = {};
+  Map<String, String> _reactions = {};
+  Set<String> _selectedIds = {};
+  List<ChatMessage> _visibleMessages = const [];
+  final Map<String, GlobalKey> _messageKeys = {};
+  String? _highlightedMessageId;
+  Timer? _highlightTimer;
+  static const List<String> _quickReactions = [
+    '👍',
+    '❤️',
+    '😂',
+    '😮',
+    '😢',
+    '🙏',
+  ];
   ChatMessage? _replyTo;
   bool _sending = false;
   bool _initializing = true;
@@ -185,12 +200,18 @@ class _ChatScreenState extends State<ChatScreen> {
     final results = await Future.wait([
       ChatService.loadCachedMessages(_chatId),
       ChatService.loadHiddenMessageIds(_chatId),
+      ChatService.loadStarredMessageIds(_chatId),
+      ChatService.loadReactions(_chatId),
     ]);
     final cached = results[0] as List<ChatMessage>;
     final hidden = results[1] as Set<String>;
+    final starred = results[2] as Set<String>;
+    final reactions = results[3] as Map<String, String>;
     if (mounted) {
       setState(() {
         _hiddenIds = hidden;
+        _starredIds = starred;
+        _reactions = reactions;
         if (cached.isNotEmpty) {
           _cachedMessages = cached;
         }
@@ -211,6 +232,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
+    _highlightTimer?.cancel();
     _recordTimer?.cancel();
     _recorder.dispose();
     _focusNode.dispose();
@@ -663,6 +685,249 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  void _toggleSelection(ChatMessage m) {
+    setState(() {
+      if (_selectedIds.contains(m.id)) {
+        _selectedIds = {..._selectedIds}..remove(m.id);
+      } else {
+        _selectedIds = {..._selectedIds, m.id};
+      }
+    });
+  }
+
+  void _clearSelection() {
+    if (_selectedIds.isEmpty) return;
+    setState(() => _selectedIds = {});
+  }
+
+  List<ChatMessage> get _selectedMessages =>
+      _visibleMessages.where((m) => _selectedIds.contains(m.id)).toList();
+
+  Future<void> _toggleReaction(String messageId, String emoji) async {
+    final next = Map<String, String>.from(_reactions);
+    if (next[messageId] == emoji) {
+      next.remove(messageId);
+    } else {
+      next[messageId] = emoji;
+    }
+    setState(() {
+      _reactions = next;
+      _selectedIds = {};
+    });
+    await ChatService.saveReactions(_chatId, next);
+  }
+
+  Future<void> _toggleStarSelected() async {
+    final selected = _selectedIds;
+    if (selected.isEmpty) return;
+    final allStarred = selected.every(_starredIds.contains);
+    final next = {..._starredIds};
+    if (allStarred) {
+      next.removeAll(selected);
+    } else {
+      next.addAll(selected);
+    }
+    setState(() {
+      _starredIds = next;
+      _selectedIds = {};
+    });
+    await ChatService.saveStarredMessageIds(_chatId, next);
+  }
+
+  Future<void> _deleteSelectedMessages() async {
+    final selected = _selectedMessages;
+    if (selected.isEmpty) return;
+    final lang = widget.languageController;
+    final tokens = context.tokens;
+    final canDeleteForEveryone = selected.every(
+      (m) =>
+          m.senderId == widget.myProfile.id &&
+          !m.isDeleted &&
+          !m.id.startsWith('local_'),
+    );
+
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          lang.tr(
+            'Delete ${selected.length} message${selected.length > 1 ? 's' : ''}?',
+            '${selected.length}টি মেসেজ মুছবেন?',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(lang.tr('Cancel', 'বাতিল')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'me'),
+            child: Text(
+              lang.tr('Delete for me', 'আমার কাছ থেকে মুছুন'),
+              style: TextStyle(color: tokens.error),
+            ),
+          ),
+          if (canDeleteForEveryone)
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: tokens.error),
+              onPressed: () => Navigator.pop(ctx, 'everyone'),
+              child: Text(
+                lang.tr('Delete for everyone', 'সবার কাছ থেকে মুছুন'),
+              ),
+            ),
+        ],
+      ),
+    );
+
+    if (choice == null || !mounted) return;
+    if (choice == 'me') {
+      final newHidden = {..._hiddenIds};
+      for (final m in selected) {
+        newHidden.add(m.id);
+        await ChatService.hideMessageLocally(_chatId, m.id);
+      }
+      if (mounted) {
+        setState(() {
+          _hiddenIds = newHidden;
+          _selectedIds = {};
+        });
+      }
+    } else if (choice == 'everyone') {
+      setState(() => _selectedIds = {});
+      for (final m in selected) {
+        try {
+          await ChatService.deleteMessageForEveryone(
+            chatId: _chatId,
+            messageId: m.id,
+          );
+        } catch (e) {
+          if (mounted) {
+            _showFeatureNotice(
+              'Could not delete for everyone: $e',
+              'সবার কাছ থেকে মোছা যায়নি: $e',
+            );
+          }
+        }
+      }
+    }
+  }
+
+  Future<void> _forwardSelectedMessages() async {
+    final selected = _selectedMessages.where((m) => !m.isDeleted).toList();
+    if (selected.isEmpty) return;
+    if (selected.length == 1) {
+      _clearSelection();
+      await _openForwardPicker(selected.first);
+      return;
+    }
+    final lang = widget.languageController;
+    final tokens = context.tokens;
+    var peers = await CommunityService.loadCachedProfiles();
+    if (peers.isEmpty) {
+      peers = await CommunityService.fetchProfiles();
+    }
+    final others = peers.where((p) => p.uid != widget.myProfile.id).toList();
+    if (!mounted) return;
+    if (others.isEmpty) {
+      _showFeatureNotice(
+        'No colleagues available to forward to.',
+        'ফরওয়ার্ড করার জন্য কোনো সহকর্মী পাওয়া যায়নি।',
+      );
+      return;
+    }
+    final target = await showModalBottomSheet<CommunityProfile>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+            child: Text(
+              lang.tr(
+                'Forward ${selected.length} messages to...',
+                '${selected.length}টি মেসেজ ফরওয়ার্ড করুন...',
+              ),
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                color: tokens.textPrimary,
+              ),
+            ),
+          ),
+          Flexible(
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: others.length,
+              itemBuilder: (_, i) {
+                final p = others[i];
+                return ListTile(
+                  leading: ProfileAvatar(
+                    fullName: p.fullName,
+                    photoBase64: p.photoBase64,
+                    radius: 20,
+                    backgroundColor: _waEmerald.withValues(alpha: 0.14),
+                    foregroundColor: _waEmerald,
+                  ),
+                  title: Text(p.fullName, maxLines: 1),
+                  onTap: () => Navigator.pop(ctx, p),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+    if (target == null || !mounted) return;
+    _clearSelection();
+    for (final m in selected) {
+      try {
+        await ChatService.sendMessage(
+          myUid: widget.myProfile.id,
+          myName: widget.myProfile.fullName,
+          myPhoto: widget.myProfile.photoBase64,
+          peerUid: target.uid,
+          peerName: target.fullName,
+          peerPhoto: target.photoBase64,
+          text: m.text,
+          isForwarded: true,
+        );
+      } catch (_) {}
+    }
+    if (mounted) {
+      _showFeatureNotice(
+        'Forwarded ${selected.length} messages to ${target.fullName}.',
+        '${target.fullName}-কে ${selected.length}টি মেসেজ ফরওয়ার্ড করা হয়েছে।',
+      );
+    }
+  }
+
+  void _jumpToMessage(String? targetId) {
+    if (targetId == null || targetId.isEmpty) return;
+    final key = _messageKeys[targetId];
+    final targetCtx = key?.currentContext;
+    if (targetCtx == null) {
+      _showFeatureNotice(
+        'Original message is not in the visible list.',
+        'মূল মেসেজটি এই মুহূর্তে তালিকায় পাওয়া যায়নি।',
+      );
+      return;
+    }
+    Scrollable.ensureVisible(
+      targetCtx,
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOut,
+      alignment: 0.4,
+    );
+    _highlightTimer?.cancel();
+    setState(() => _highlightedMessageId = targetId);
+    _highlightTimer = Timer(const Duration(milliseconds: 1400), () {
+      if (mounted) setState(() => _highlightedMessageId = null);
+    });
+  }
+
   void _openMessageActions(ChatMessage m, bool isMine) {
     final lang = widget.languageController;
     final tokens = context.tokens;
@@ -868,156 +1133,290 @@ class _ChatScreenState extends State<ChatScreen> {
     final bgColor = isDark ? _waChatBgDark : _waChatBgLight;
     final peer = widget.peer;
 
+    final isSelecting = _selectedIds.isNotEmpty;
+    final selectedList = _selectedMessages;
+    final singleSelected = selectedList.length == 1 ? selectedList.first : null;
+    final anyNonDeleted = selectedList.any((m) => !m.isDeleted);
+    final allStarred =
+        _selectedIds.isNotEmpty && _selectedIds.every(_starredIds.contains);
+
     return Scaffold(
       backgroundColor: bgColor,
-      appBar: AppBar(
-        backgroundColor: tokens.surface,
-        elevation: 0.5,
-        titleSpacing: 0,
-        title: InkWell(
-          onTap: _openInfo,
-          child: Row(
-            children: [
-              ProfileAvatar(
-                fullName: peer.fullName,
-                photoBase64: peer.photoBase64,
-                radius: 19,
-                backgroundColor: _waEmerald.withValues(alpha: 0.14),
-                foregroundColor: _waEmerald,
+      appBar: isSelecting
+          ? AppBar(
+              backgroundColor: isDark ? const Color(0xFF1F2C34) : _waEmerald,
+              foregroundColor: Colors.white,
+              elevation: 1,
+              leading: IconButton(
+                onPressed: _clearSelection,
+                icon: const Icon(Icons.arrow_back_rounded),
+                tooltip: lang.tr('Cancel', 'বাতিল'),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              title: Text(
+                '${_selectedIds.length}',
+                style: const TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              actions: [
+                if (singleSelected != null && !singleSelected.isDeleted)
+                  IconButton(
+                    onPressed: () {
+                      setState(() {
+                        _replyTo = singleSelected;
+                        _selectedIds = {};
+                      });
+                      _focusNode.requestFocus();
+                    },
+                    icon: const Icon(Icons.reply_rounded),
+                    tooltip: lang.tr('Reply', 'রিপ্লাই'),
+                  ),
+                IconButton(
+                  onPressed: _toggleStarSelected,
+                  icon: Icon(
+                    allStarred
+                        ? Icons.star_rounded
+                        : Icons.star_outline_rounded,
+                  ),
+                  tooltip: allStarred
+                      ? lang.tr('Unstar', 'স্টার সরান')
+                      : lang.tr('Star', 'স্টার'),
+                ),
+                IconButton(
+                  onPressed: _deleteSelectedMessages,
+                  icon: const Icon(Icons.delete_outline_rounded),
+                  tooltip: lang.tr('Delete', 'মুছুন'),
+                ),
+                if (anyNonDeleted)
+                  IconButton(
+                    onPressed: _forwardSelectedMessages,
+                    icon: const Icon(Icons.forward_rounded),
+                    tooltip: lang.tr('Forward', 'ফরওয়ার্ড'),
+                  ),
+                PopupMenuButton<String>(
+                  icon: const Icon(Icons.more_vert_rounded),
+                  tooltip: lang.tr('More options', 'আরও অপশন'),
+                  onSelected: (value) {
+                    if (value == 'copy') {
+                      final txt = selectedList
+                          .where((m) => !m.isDeleted)
+                          .map((m) => m.text)
+                          .join('\n');
+                      if (txt.isNotEmpty) {
+                        Clipboard.setData(ClipboardData(text: txt));
+                        _showFeatureNotice(
+                          'Message copied.',
+                          'মেসেজ কপি করা হয়েছে।',
+                        );
+                      }
+                      _clearSelection();
+                    } else if (value == 'share') {
+                      final txt = selectedList
+                          .where((m) => !m.isDeleted)
+                          .map((m) => m.text)
+                          .join('\n');
+                      if (txt.isNotEmpty) {
+                        Clipboard.setData(ClipboardData(text: txt));
+                        _showFeatureNotice(
+                          'Message copied to share.',
+                          'শেয়ার করার জন্য মেসেজ কপি করা হয়েছে।',
+                        );
+                      }
+                      _clearSelection();
+                    } else if (value == 'info' && singleSelected != null) {
+                      final isMine =
+                          singleSelected.senderId == widget.myProfile.id;
+                      _clearSelection();
+                      _openMessageActions(singleSelected, isMine);
+                    } else if (value == 'select_all') {
+                      setState(() {
+                        _selectedIds = _visibleMessages
+                            .map((m) => m.id)
+                            .toSet();
+                      });
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    if (anyNonDeleted)
+                      PopupMenuItem(
+                        value: 'copy',
+                        child: Text(lang.tr('Copy', 'কপি')),
+                      ),
+                    if (anyNonDeleted)
+                      PopupMenuItem(
+                        value: 'share',
+                        child: Text(lang.tr('Share', 'শেয়ার')),
+                      ),
+                    if (singleSelected != null)
+                      PopupMenuItem(
+                        value: 'info',
+                        child: Text(lang.tr('More actions', 'আরও অ্যাকশন')),
+                      ),
+                    PopupMenuItem(
+                      value: 'select_all',
+                      child: Text(lang.tr('Select all', 'সব সিলেক্ট করুন')),
+                    ),
+                  ],
+                ),
+              ],
+            )
+          : AppBar(
+              backgroundColor: tokens.surface,
+              elevation: 0.5,
+              titleSpacing: 0,
+              title: InkWell(
+                onTap: _openInfo,
+                child: Row(
                   children: [
-                    Text(
-                      peer.fullName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w700,
-                        color: tokens.textPrimary,
+                    ProfileAvatar(
+                      fullName: peer.fullName,
+                      photoBase64: peer.photoBase64,
+                      radius: 19,
+                      backgroundColor: _waEmerald.withValues(alpha: 0.14),
+                      foregroundColor: _waEmerald,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            peer.fullName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w700,
+                              color: tokens.textPrimary,
+                            ),
+                          ),
+                          if (peer.designation.isNotEmpty ||
+                              peer.organizationName.isNotEmpty)
+                            Text(
+                              [
+                                peer.designation,
+                                peer.organizationName,
+                              ].where((s) => s.trim().isNotEmpty).join(' • '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: tokens.textSecondary,
+                              ),
+                            ),
+                        ],
                       ),
                     ),
-                    if (peer.designation.isNotEmpty ||
-                        peer.organizationName.isNotEmpty)
-                      Text(
-                        [
-                          peer.designation,
-                          peer.organizationName,
-                        ].where((s) => s.trim().isNotEmpty).join(' • '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: tokens.textSecondary,
-                        ),
+                  ],
+                ),
+              ),
+              actions: [
+                IconButton(
+                  onPressed: () => _startCall(isVideo: true),
+                  icon: const Icon(Icons.videocam_rounded, size: 22),
+                  tooltip: lang.tr('Video Call', 'ভিডিও কল'),
+                ),
+                IconButton(
+                  onPressed: () => _startCall(isVideo: false),
+                  icon: const Icon(Icons.call_rounded, size: 20),
+                  tooltip: lang.tr('Voice Call', 'অডিও কল'),
+                ),
+                PopupMenuButton<String>(
+                  icon: const Icon(Icons.more_vert_rounded, size: 21),
+                  tooltip: lang.tr('More options', 'আরও অপশন'),
+                  onSelected: (value) async {
+                    switch (value) {
+                      case 'info':
+                        _openInfo();
+                      case 'media':
+                        _showFeatureNotice(
+                          'Shared media & documents list will appear here once uploads are enabled.',
+                          'ফাইল ও মিডিয়া আপলোড চালু হলে এখানে শেয়ার করা ডকুমেন্ট দেখা যাবে।',
+                        );
+                      case 'mute':
+                        setState(() => _chatMuted = !_chatMuted);
+                        _showFeatureNotice(
+                          _chatMuted
+                              ? 'Notifications muted for this chat.'
+                              : 'Notifications unmuted for this chat.',
+                          _chatMuted
+                              ? 'এই চ্যাটের নোটিফিকেশন মিউট করা হয়েছে।'
+                              : 'এই চ্যাটের নোটিফিকেশন চালু করা হয়েছে।',
+                        );
+                      case 'clear_cache':
+                        await ChatService.saveCachedMessages(_chatId, const []);
+                        if (mounted) {
+                          setState(() => _cachedMessages = const []);
+                          _showFeatureNotice(
+                            'Local chat cache cleared from this phone.',
+                            'এই ফোনের লোকাল চ্যাট ক্যাশ পরিষ্কার করা হয়েছে।',
+                          );
+                        }
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    PopupMenuItem(
+                      value: 'info',
+                      child: Row(
+                        children: [
+                          const Icon(Icons.person_outline_rounded, size: 19),
+                          const SizedBox(width: 10),
+                          Text(lang.tr('View contact', 'প্রোফাইল দেখুন')),
+                        ],
                       ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          IconButton(
-            onPressed: () => _startCall(isVideo: true),
-            icon: const Icon(Icons.videocam_rounded, size: 22),
-            tooltip: lang.tr('Video Call', 'ভিডিও কল'),
-          ),
-          IconButton(
-            onPressed: () => _startCall(isVideo: false),
-            icon: const Icon(Icons.call_rounded, size: 20),
-            tooltip: lang.tr('Voice Call', 'অডিও কল'),
-          ),
-          PopupMenuButton<String>(
-            icon: const Icon(Icons.more_vert_rounded, size: 21),
-            tooltip: lang.tr('More options', 'আরও অপশন'),
-            onSelected: (value) async {
-              switch (value) {
-                case 'info':
-                  _openInfo();
-                case 'media':
-                  _showFeatureNotice(
-                    'Shared media & documents list will appear here once uploads are enabled.',
-                    'ফাইল ও মিডিয়া আপলোড চালু হলে এখানে শেয়ার করা ডকুমেন্ট দেখা যাবে।',
-                  );
-                case 'mute':
-                  setState(() => _chatMuted = !_chatMuted);
-                  _showFeatureNotice(
-                    _chatMuted
-                        ? 'Notifications muted for this chat.'
-                        : 'Notifications unmuted for this chat.',
-                    _chatMuted
-                        ? 'এই চ্যাটের নোটিফিকেশন মিউট করা হয়েছে।'
-                        : 'এই চ্যাটের নোটিফিকেশন চালু করা হয়েছে।',
-                  );
-                case 'clear_cache':
-                  await ChatService.saveCachedMessages(_chatId, const []);
-                  if (mounted) {
-                    setState(() => _cachedMessages = const []);
-                    _showFeatureNotice(
-                      'Local chat cache cleared from this phone.',
-                      'এই ফোনের লোকাল চ্যাট ক্যাশ পরিষ্কার করা হয়েছে।',
-                    );
-                  }
-              }
-            },
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                value: 'info',
-                child: Row(
-                  children: [
-                    const Icon(Icons.person_outline_rounded, size: 19),
-                    const SizedBox(width: 10),
-                    Text(lang.tr('View contact', 'প্রোফাইল দেখুন')),
-                  ],
-                ),
-              ),
-              PopupMenuItem(
-                value: 'media',
-                child: Row(
-                  children: [
-                    const Icon(Icons.perm_media_outlined, size: 19),
-                    const SizedBox(width: 10),
-                    Text(lang.tr('Media & docs', 'মিডিয়া ও ডকুমেন্টস')),
-                  ],
-                ),
-              ),
-              PopupMenuItem(
-                value: 'mute',
-                child: Row(
-                  children: [
-                    Icon(
-                      _chatMuted
-                          ? Icons.notifications_active_outlined
-                          : Icons.notifications_off_outlined,
-                      size: 19,
                     ),
-                    const SizedBox(width: 10),
-                    Text(
-                      _chatMuted
-                          ? lang.tr('Unmute notifications', 'মিউট খুলুন')
-                          : lang.tr('Mute notifications', 'নোটিফিকেশন মিউট'),
+                    PopupMenuItem(
+                      value: 'media',
+                      child: Row(
+                        children: [
+                          const Icon(Icons.perm_media_outlined, size: 19),
+                          const SizedBox(width: 10),
+                          Text(lang.tr('Media & docs', 'মিডিয়া ও ডকুমেন্টস')),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: 'mute',
+                      child: Row(
+                        children: [
+                          Icon(
+                            _chatMuted
+                                ? Icons.notifications_active_outlined
+                                : Icons.notifications_off_outlined,
+                            size: 19,
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            _chatMuted
+                                ? lang.tr('Unmute notifications', 'মিউট খুলুন')
+                                : lang.tr(
+                                    'Mute notifications',
+                                    'নোটিফিকেশন মিউট',
+                                  ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: 'clear_cache',
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.cleaning_services_outlined,
+                            size: 19,
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            lang.tr('Clear local cache', 'লোকাল ক্যাশ মুছুন'),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
-              ),
-              PopupMenuItem(
-                value: 'clear_cache',
-                child: Row(
-                  children: [
-                    const Icon(Icons.cleaning_services_outlined, size: 19),
-                    const SizedBox(width: 10),
-                    Text(lang.tr('Clear local cache', 'লোকাল ক্যাশ মুছুন')),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+              ],
+            ),
       body: Column(
         children: [
           Expanded(
@@ -1036,6 +1435,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       final messages = rawMessages
                           .where((m) => !_hiddenIds.contains(m.id))
                           .toList();
+                      _visibleMessages = messages;
                       if (snap.connectionState == ConnectionState.waiting &&
                           !snap.hasError &&
                           _threadCreated &&
@@ -1096,226 +1496,423 @@ class _ChatScreenState extends State<ChatScreen> {
                           final timeStr = m.createdAt != null
                               ? TimeFormatHelper.formatTime(m.createdAt!)
                               : '';
+                          final isSelected = _selectedIds.contains(m.id);
+                          final isStarred = _starredIds.contains(m.id);
+                          final reaction = _reactions[m.id];
+                          final isHighlighted = _highlightedMessageId == m.id;
+                          final rowKey = _messageKeys.putIfAbsent(
+                            m.id,
+                            () => GlobalKey(),
+                          );
+                          final showReactionBar =
+                              isSelected &&
+                              _selectedIds.length == 1 &&
+                              !m.isDeleted;
 
-                          return Align(
-                            alignment: isMine
-                                ? Alignment.centerRight
-                                : Alignment.centerLeft,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              children: [
-                                if (isMine && m.isForwarded && !m.isDeleted)
-                                  IconButton(
-                                    visualDensity: VisualDensity.compact,
-                                    iconSize: 18,
-                                    color: tokens.textSecondary,
-                                    tooltip: lang.tr('Forward', 'ফরওয়ার্ড'),
-                                    onPressed: () => _openForwardPicker(m),
-                                    icon: const Icon(Icons.forward_rounded),
-                                  ),
-                                GestureDetector(
-                                  onLongPress: () =>
-                                      _openMessageActions(m, isMine),
-                                  child: Container(
-                                    margin: const EdgeInsets.only(bottom: 6),
-                                    padding: const EdgeInsets.fromLTRB(
-                                      12,
-                                      8,
-                                      10,
-                                      6,
-                                    ),
-                                    constraints: BoxConstraints(
-                                      maxWidth:
-                                          MediaQuery.of(context).size.width *
-                                          0.76,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: bubbleColor,
-                                      borderRadius: BorderRadius.only(
-                                        topLeft: const Radius.circular(14),
-                                        topRight: const Radius.circular(14),
-                                        bottomLeft: Radius.circular(
-                                          isMine ? 14 : 4,
-                                        ),
-                                        bottomRight: Radius.circular(
-                                          isMine ? 4 : 14,
-                                        ),
+                          return Container(
+                            key: rowKey,
+                            color: isSelected
+                                ? _waEmerald.withValues(alpha: 0.18)
+                                : (isHighlighted
+                                      ? _waEmerald.withValues(alpha: 0.28)
+                                      : Colors.transparent),
+                            padding: const EdgeInsets.symmetric(vertical: 1),
+                            child: Align(
+                              alignment: isMine
+                                  ? Alignment.centerRight
+                                  : Alignment.centerLeft,
+                              child: Column(
+                                crossAxisAlignment: isMine
+                                    ? CrossAxisAlignment.end
+                                    : CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (showReactionBar)
+                                    Container(
+                                      margin: const EdgeInsets.only(bottom: 4),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 4,
                                       ),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: Colors.black.withValues(
-                                            alpha: 0.05,
-                                          ),
-                                          blurRadius: 2,
-                                          offset: const Offset(0, 1),
-                                        ),
-                                      ],
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.end,
-                                      children: [
-                                        if (m.isForwarded && !m.isDeleted)
-                                          Padding(
-                                            padding: const EdgeInsets.only(
-                                              bottom: 3,
+                                      decoration: BoxDecoration(
+                                        color: isDark
+                                            ? const Color(0xFF1F2C34)
+                                            : Colors.white,
+                                        borderRadius: BorderRadius.circular(24),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: Colors.black.withValues(
+                                              alpha: 0.12,
                                             ),
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Icon(
-                                                  Icons.forward_rounded,
-                                                  size: 13,
-                                                  color: isDark
-                                                      ? Colors.white60
-                                                      : const Color(0xFF667781),
-                                                ),
-                                                const SizedBox(width: 4),
-                                                Text(
-                                                  lang.tr(
-                                                    'Forwarded',
-                                                    'ফরওয়ার্ডকৃত',
-                                                  ),
-                                                  style: TextStyle(
-                                                    fontSize: 11,
-                                                    fontStyle: FontStyle.italic,
-                                                    color: isDark
-                                                        ? Colors.white60
-                                                        : const Color(
-                                                            0xFF667781,
-                                                          ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        if (m.hasReply)
-                                          Container(
-                                            margin: const EdgeInsets.only(
-                                              bottom: 6,
-                                            ),
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 8,
-                                              vertical: 5,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: Colors.black.withValues(
-                                                alpha: isDark ? 0.22 : 0.05,
-                                              ),
-                                              borderRadius:
-                                                  BorderRadius.circular(8),
-                                              border: const Border(
-                                                left: BorderSide(
-                                                  color: _waEmerald,
-                                                  width: 3,
-                                                ),
-                                              ),
-                                            ),
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  m.replyToSender ?? '',
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: const TextStyle(
-                                                    fontSize: 11.5,
-                                                    fontWeight: FontWeight.w700,
-                                                    color: _waEmerald,
-                                                  ),
-                                                ),
-                                                Text(
-                                                  m.replyToText ?? '',
-                                                  maxLines: 2,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: TextStyle(
-                                                    fontSize: 12,
-                                                    color: isDark
-                                                        ? Colors.white70
-                                                        : const Color(
-                                                            0xFF54656F,
-                                                          ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        if (m.isDeleted)
-                                          Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Icon(
-                                                Icons.block_rounded,
-                                                size: 14,
-                                                color: isDark
-                                                    ? Colors.white54
-                                                    : const Color(0xFF667781),
-                                              ),
-                                              const SizedBox(width: 5),
-                                              Text(
-                                                lang.tr(
-                                                  'This message was deleted',
-                                                  'এই মেসেজটি মুছে ফেলা হয়েছে',
-                                                ),
-                                                style: TextStyle(
-                                                  fontSize: 13.5,
-                                                  fontStyle: FontStyle.italic,
-                                                  color: isDark
-                                                      ? Colors.white60
-                                                      : const Color(0xFF667781),
-                                                ),
-                                              ),
-                                            ],
-                                          )
-                                        else if (m.isVoice)
-                                          VoiceMessageBubble(
-                                            messageId: m.id,
-                                            audioBase64: m.audioBase64!,
-                                            durationSec:
-                                                m.audioDurationSec ?? 1,
-                                            isMine: isMine,
-                                            isDark: isDark,
-                                          )
-                                        else
-                                          Text(
-                                            m.text,
-                                            style: TextStyle(
-                                              fontSize: 14.5,
-                                              color: isDark
-                                                  ? Colors.white
-                                                  : const Color(0xFF111B21),
-                                            ),
-                                          ),
-                                        if (timeStr.isNotEmpty) ...[
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            timeStr,
-                                            style: TextStyle(
-                                              fontSize: 10.5,
-                                              color: isDark
-                                                  ? Colors.white60
-                                                  : const Color(0xFF667781),
-                                            ),
+                                            blurRadius: 8,
+                                            offset: const Offset(0, 2),
                                           ),
                                         ],
-                                      ],
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: _quickReactions
+                                            .map(
+                                              (emoji) => InkWell(
+                                                borderRadius:
+                                                    BorderRadius.circular(18),
+                                                onTap: () => _toggleReaction(
+                                                  m.id,
+                                                  emoji,
+                                                ),
+                                                child: Container(
+                                                  padding: const EdgeInsets.all(
+                                                    5,
+                                                  ),
+                                                  decoration: BoxDecoration(
+                                                    color: reaction == emoji
+                                                        ? _waEmerald.withValues(
+                                                            alpha: 0.20,
+                                                          )
+                                                        : Colors.transparent,
+                                                    shape: BoxShape.circle,
+                                                  ),
+                                                  child: Text(
+                                                    emoji,
+                                                    style: const TextStyle(
+                                                      fontSize: 20,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            )
+                                            .toList(),
+                                      ),
                                     ),
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.center,
+                                    children: [
+                                      if (isMine &&
+                                          m.isForwarded &&
+                                          !m.isDeleted)
+                                        IconButton(
+                                          visualDensity: VisualDensity.compact,
+                                          iconSize: 18,
+                                          color: tokens.textSecondary,
+                                          tooltip: lang.tr(
+                                            'Forward',
+                                            'ফরওয়ার্ড',
+                                          ),
+                                          onPressed: () =>
+                                              _openForwardPicker(m),
+                                          icon: const Icon(
+                                            Icons.forward_rounded,
+                                          ),
+                                        ),
+                                      GestureDetector(
+                                        onTap: () {
+                                          if (_selectedIds.isNotEmpty) {
+                                            _toggleSelection(m);
+                                          }
+                                        },
+                                        onLongPress: () => _toggleSelection(m),
+                                        child: Container(
+                                          margin: const EdgeInsets.only(
+                                            bottom: 6,
+                                          ),
+                                          padding: const EdgeInsets.fromLTRB(
+                                            12,
+                                            8,
+                                            10,
+                                            6,
+                                          ),
+                                          constraints: BoxConstraints(
+                                            maxWidth:
+                                                MediaQuery.of(
+                                                  context,
+                                                ).size.width *
+                                                0.76,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: bubbleColor,
+                                            borderRadius: BorderRadius.only(
+                                              topLeft: const Radius.circular(
+                                                14,
+                                              ),
+                                              topRight: const Radius.circular(
+                                                14,
+                                              ),
+                                              bottomLeft: Radius.circular(
+                                                isMine ? 14 : 4,
+                                              ),
+                                              bottomRight: Radius.circular(
+                                                isMine ? 4 : 14,
+                                              ),
+                                            ),
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: Colors.black.withValues(
+                                                  alpha: 0.05,
+                                                ),
+                                                blurRadius: 2,
+                                                offset: const Offset(0, 1),
+                                              ),
+                                            ],
+                                          ),
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.end,
+                                            children: [
+                                              if (m.isForwarded && !m.isDeleted)
+                                                Padding(
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                        bottom: 3,
+                                                      ),
+                                                  child: Row(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    children: [
+                                                      Icon(
+                                                        Icons.forward_rounded,
+                                                        size: 13,
+                                                        color: isDark
+                                                            ? Colors.white60
+                                                            : const Color(
+                                                                0xFF667781,
+                                                              ),
+                                                      ),
+                                                      const SizedBox(width: 4),
+                                                      Text(
+                                                        lang.tr(
+                                                          'Forwarded',
+                                                          'ফরওয়ার্ডকৃত',
+                                                        ),
+                                                        style: TextStyle(
+                                                          fontSize: 11,
+                                                          fontStyle:
+                                                              FontStyle.italic,
+                                                          color: isDark
+                                                              ? Colors.white60
+                                                              : const Color(
+                                                                  0xFF667781,
+                                                                ),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              if (m.hasReply)
+                                                InkWell(
+                                                  borderRadius:
+                                                      BorderRadius.circular(8),
+                                                  onTap: () => _jumpToMessage(
+                                                    m.replyToId,
+                                                  ),
+                                                  child: Container(
+                                                    margin:
+                                                        const EdgeInsets.only(
+                                                          bottom: 6,
+                                                        ),
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 8,
+                                                          vertical: 5,
+                                                        ),
+                                                    decoration: BoxDecoration(
+                                                      color: Colors.black
+                                                          .withValues(
+                                                            alpha: isDark
+                                                                ? 0.22
+                                                                : 0.05,
+                                                          ),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            8,
+                                                          ),
+                                                      border: const Border(
+                                                        left: BorderSide(
+                                                          color: _waEmerald,
+                                                          width: 3,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    child: Column(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .start,
+                                                      children: [
+                                                        Text(
+                                                          m.replyToSender ?? '',
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style:
+                                                              const TextStyle(
+                                                                fontSize: 11.5,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w700,
+                                                                color:
+                                                                    _waEmerald,
+                                                              ),
+                                                        ),
+                                                        Text(
+                                                          m.replyToText ?? '',
+                                                          maxLines: 2,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style: TextStyle(
+                                                            fontSize: 12,
+                                                            color: isDark
+                                                                ? Colors.white70
+                                                                : const Color(
+                                                                    0xFF54656F,
+                                                                  ),
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ),
+                                              if (m.isDeleted)
+                                                Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    Icon(
+                                                      Icons.block_rounded,
+                                                      size: 14,
+                                                      color: isDark
+                                                          ? Colors.white54
+                                                          : const Color(
+                                                              0xFF667781,
+                                                            ),
+                                                    ),
+                                                    const SizedBox(width: 5),
+                                                    Text(
+                                                      lang.tr(
+                                                        'This message was deleted',
+                                                        'এই মেসেজটি মুছে ফেলা হয়েছে',
+                                                      ),
+                                                      style: TextStyle(
+                                                        fontSize: 13.5,
+                                                        fontStyle:
+                                                            FontStyle.italic,
+                                                        color: isDark
+                                                            ? Colors.white60
+                                                            : const Color(
+                                                                0xFF667781,
+                                                              ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                )
+                                              else if (m.isVoice)
+                                                VoiceMessageBubble(
+                                                  messageId: m.id,
+                                                  audioBase64: m.audioBase64!,
+                                                  durationSec:
+                                                      m.audioDurationSec ?? 1,
+                                                  isMine: isMine,
+                                                  isDark: isDark,
+                                                )
+                                              else
+                                                Text(
+                                                  m.text,
+                                                  style: TextStyle(
+                                                    fontSize: 14.5,
+                                                    color: isDark
+                                                        ? Colors.white
+                                                        : const Color(
+                                                            0xFF111B21,
+                                                          ),
+                                                  ),
+                                                ),
+                                              if (timeStr.isNotEmpty ||
+                                                  isStarred) ...[
+                                                const SizedBox(height: 2),
+                                                Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    if (isStarred) ...[
+                                                      const Icon(
+                                                        Icons.star_rounded,
+                                                        size: 11,
+                                                        color: Color(
+                                                          0xFFF59E0B,
+                                                        ),
+                                                      ),
+                                                      const SizedBox(width: 3),
+                                                    ],
+                                                    if (timeStr.isNotEmpty)
+                                                      Text(
+                                                        timeStr,
+                                                        style: TextStyle(
+                                                          fontSize: 10.5,
+                                                          color: isDark
+                                                              ? Colors.white60
+                                                              : const Color(
+                                                                  0xFF667781,
+                                                                ),
+                                                        ),
+                                                      ),
+                                                  ],
+                                                ),
+                                              ],
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      if (!isMine &&
+                                          m.isForwarded &&
+                                          !m.isDeleted)
+                                        IconButton(
+                                          visualDensity: VisualDensity.compact,
+                                          iconSize: 18,
+                                          color: tokens.textSecondary,
+                                          tooltip: lang.tr(
+                                            'Forward',
+                                            'ফরওয়ার্ড',
+                                          ),
+                                          onPressed: () =>
+                                              _openForwardPicker(m),
+                                          icon: const Icon(
+                                            Icons.forward_rounded,
+                                          ),
+                                        ),
+                                    ],
                                   ),
-                                ),
-                                if (!isMine && m.isForwarded && !m.isDeleted)
-                                  IconButton(
-                                    visualDensity: VisualDensity.compact,
-                                    iconSize: 18,
-                                    color: tokens.textSecondary,
-                                    tooltip: lang.tr('Forward', 'ফরওয়ার্ড'),
-                                    onPressed: () => _openForwardPicker(m),
-                                    icon: const Icon(Icons.forward_rounded),
-                                  ),
-                              ],
+                                  if (reaction != null)
+                                    Transform.translate(
+                                      offset: const Offset(0, -4),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: isDark
+                                              ? const Color(0xFF1F2C34)
+                                              : Colors.white,
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: Colors.black.withValues(
+                                                alpha: 0.08,
+                                              ),
+                                              blurRadius: 3,
+                                            ),
+                                          ],
+                                        ),
+                                        child: Text(
+                                          reaction,
+                                          style: const TextStyle(fontSize: 13),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
                             ),
                           );
                         },
