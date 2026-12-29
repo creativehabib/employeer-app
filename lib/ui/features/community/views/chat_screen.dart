@@ -670,92 +670,113 @@ class _ChatScreenState extends State<ChatScreen> {
       context: context,
       showDragHandle: true,
       useSafeArea: true,
-      builder: (ctx) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (!m.isDeleted) ...[
-            ListTile(
-              leading: const Icon(Icons.reply_rounded, color: _waEmerald),
-              title: Text(lang.tr('Reply', 'রিপ্লাই')),
-              onTap: () {
-                Navigator.pop(ctx);
-                setState(() => _replyTo = m);
-                _focusNode.requestFocus();
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.forward_rounded, color: _waEmerald),
-              title: Text(lang.tr('Forward', 'ফরওয়ার্ড')),
-              onTap: () {
-                Navigator.pop(ctx);
-                _openForwardPicker(m);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.share_rounded),
-              title: Text(lang.tr('Share', 'শেয়ার')),
-              onTap: () {
-                Navigator.pop(ctx);
-                Clipboard.setData(ClipboardData(text: m.text));
-                _showFeatureNotice(
-                  'Message copied to share.',
-                  'শেয়ার করার জন্য মেসেজ কপি করা হয়েছে।',
-                );
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.copy_rounded),
-              title: Text(lang.tr('Copy', 'কপি')),
-              onTap: () {
-                Navigator.pop(ctx);
-                Clipboard.setData(ClipboardData(text: m.text));
-                _showFeatureNotice('Message copied.', 'মেসেজ কপি করা হয়েছে।');
-              },
-            ),
-          ],
-          ListTile(
-            leading: Icon(Icons.delete_outline_rounded, color: tokens.error),
-            title: Text(
-              lang.tr('Delete for me', 'আমার কাছ থেকে মুছুন'),
-              style: TextStyle(color: tokens.error),
-            ),
-            onTap: () async {
-              Navigator.pop(ctx);
-              await ChatService.hideMessageLocally(_chatId, m.id);
-              if (mounted) {
-                setState(() => _hiddenIds = {..._hiddenIds, m.id});
-              }
-            },
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            8,
+            0,
+            8,
+            16 + MediaQuery.of(ctx).viewPadding.bottom,
           ),
-          if (isMine && !m.isDeleted && !m.id.startsWith('local_'))
-            ListTile(
-              leading: Icon(Icons.delete_forever_rounded, color: tokens.error),
-              title: Text(
-                lang.tr('Delete for everyone', 'সবার কাছ থেকে মুছুন'),
-                style: TextStyle(
-                  color: tokens.error,
-                  fontWeight: FontWeight.w700,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!m.isDeleted) ...[
+                ListTile(
+                  leading: const Icon(Icons.reply_rounded, color: _waEmerald),
+                  title: Text(lang.tr('Reply', 'রিপ্লাই')),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    setState(() => _replyTo = m);
+                    _focusNode.requestFocus();
+                  },
                 ),
-              ),
-              onTap: () async {
-                Navigator.pop(ctx);
-                try {
-                  await ChatService.deleteMessageForEveryone(
-                    chatId: _chatId,
-                    messageId: m.id,
-                  );
-                } catch (e) {
-                  if (mounted) {
+                ListTile(
+                  leading: const Icon(Icons.forward_rounded, color: _waEmerald),
+                  title: Text(lang.tr('Forward', 'ফরওয়ার্ড')),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _openForwardPicker(m);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.share_rounded),
+                  title: Text(lang.tr('Share', 'শেয়ার')),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    Clipboard.setData(ClipboardData(text: m.text));
                     _showFeatureNotice(
-                      'Could not delete for everyone: $e',
-                      'সবার কাছ থেকে মোছা যায়নি: $e',
+                      'Message copied to share.',
+                      'শেয়ার করার জন্য মেসেজ কপি করা হয়েছে।',
                     );
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.copy_rounded),
+                  title: Text(lang.tr('Copy', 'কপি')),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    Clipboard.setData(ClipboardData(text: m.text));
+                    _showFeatureNotice(
+                      'Message copied.',
+                      'মেসেজ কপি করা হয়েছে।',
+                    );
+                  },
+                ),
+              ],
+              ListTile(
+                leading: Icon(
+                  Icons.delete_outline_rounded,
+                  color: tokens.error,
+                ),
+                title: Text(
+                  lang.tr('Delete for me', 'আমার কাছ থেকে মুছুন'),
+                  style: TextStyle(color: tokens.error),
+                ),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  await ChatService.hideMessageLocally(_chatId, m.id);
+                  if (mounted) {
+                    setState(() => _hiddenIds = {..._hiddenIds, m.id});
                   }
-                }
-              },
-            ),
-          const SizedBox(height: 8),
-        ],
+                },
+              ),
+              if (isMine && !m.isDeleted && !m.id.startsWith('local_'))
+                ListTile(
+                  leading: Icon(
+                    Icons.delete_forever_rounded,
+                    color: tokens.error,
+                  ),
+                  title: Text(
+                    lang.tr('Delete for everyone', 'সবার কাছ থেকে মুছুন'),
+                    style: TextStyle(
+                      color: tokens.error,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  onTap: () async {
+                    Navigator.pop(ctx);
+                    try {
+                      await ChatService.deleteMessageForEveryone(
+                        chatId: _chatId,
+                        messageId: m.id,
+                      );
+                    } catch (e) {
+                      if (mounted) {
+                        _showFeatureNotice(
+                          'Could not delete for everyone: $e',
+                          'সবার কাছ থেকে মোছা যায়নি: $e',
+                        );
+                      }
+                    }
+                  },
+                ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
       ),
     );
   }

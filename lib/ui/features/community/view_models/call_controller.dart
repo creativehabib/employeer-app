@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import 'package:employeer_app/data/services/call_service.dart';
+import 'package:employeer_app/data/services/ringtone_service.dart';
 import 'package:employeer_app/domain/models/call_session.dart';
 
 class CallController extends ChangeNotifier {
@@ -32,6 +33,7 @@ class CallController extends ChangeNotifier {
 
   RTCPeerConnection? _pc;
   MediaStream? _localStream;
+  MediaStream? _remoteStream;
   StreamSubscription<CallSession?>? _callSub;
   StreamSubscription<List<RTCIceCandidate>>? _candidatesSub;
   Timer? _durationTimer;
@@ -39,6 +41,8 @@ class CallController extends ChangeNotifier {
 
   String? _callId;
   CallStatus _status = CallStatus.ringing;
+  RTCIceConnectionState _iceState =
+      RTCIceConnectionState.RTCIceConnectionStateNew;
   String? _errorMessage;
   bool _disposed = false;
   bool _remoteDescSet = false;
@@ -46,15 +50,18 @@ class CallController extends ChangeNotifier {
   bool _speakerOn = true;
   bool _cameraEnabled = true;
   bool _hasRemoteVideo = false;
+  bool _mediaConnected = false;
   int _elapsedSeconds = 0;
   final List<RTCIceCandidate> _pendingIce = [];
 
   CallStatus get status => _status;
+  RTCIceConnectionState get iceState => _iceState;
   String? get errorMessage => _errorMessage;
   bool get muted => _muted;
   bool get speakerOn => _speakerOn;
   bool get cameraEnabled => _cameraEnabled;
   bool get hasRemoteVideo => _hasRemoteVideo;
+  bool get mediaConnected => _mediaConnected;
   int get elapsedSeconds => _elapsedSeconds;
   bool get isIncoming => incomingSession != null;
 
@@ -81,17 +88,29 @@ class CallController extends ChangeNotifier {
       _cameraEnabled = isVideo;
 
       _localStream = await navigator.mediaDevices.getUserMedia({
-        'audio': true,
+        'audio': {
+          'echoCancellation': true,
+          'noiseSuppression': true,
+          'autoGainControl': true,
+        },
         'video': isVideo
             ? {
                 'facingMode': 'user',
-                'width': {'ideal': 720},
-                'height': {'ideal': 1280},
+                'width': {'ideal': 640},
+                'height': {'ideal': 480},
                 'frameRate': {'ideal': 24},
               }
             : false,
       });
+      for (final track in _localStream!.getAudioTracks()) {
+        track.enabled = true;
+      }
       localRenderer.srcObject = _localStream;
+
+      // Stop ringtone before configuring WebRTC audio routing on incoming calls.
+      if (incomingSession != null) {
+        await RingtoneService.stop();
+      }
 
       if (!kIsWeb) {
         try {
@@ -99,25 +118,66 @@ class CallController extends ChangeNotifier {
         } catch (_) {}
       }
 
-      _pc = await createPeerConnection(CallService.rtcConfiguration);
+      final rtcConfig = await CallService.loadRtcConfiguration();
+      _pc = await createPeerConnection(rtcConfig);
 
       for (final track in _localStream!.getTracks()) {
         await _pc!.addTrack(track, _localStream!);
       }
 
-      _pc!.onTrack = (RTCTrackEvent event) {
+      _pc!.onTrack = (RTCTrackEvent event) async {
+        event.track.enabled = true;
         if (event.streams.isNotEmpty) {
-          remoteRenderer.srcObject = event.streams.first;
-          if (event.track.kind == 'video') {
-            _hasRemoteVideo = true;
-          }
-          _safeNotify();
+          _remoteStream = event.streams.first;
+        } else {
+          _remoteStream ??= await createLocalMediaStream('remote_stream');
+          await _remoteStream!.addTrack(event.track);
         }
+        remoteRenderer.srcObject = _remoteStream;
+        if (event.track.kind == 'video') {
+          _hasRemoteVideo = true;
+        }
+        _safeNotify();
       };
 
-      _pc!.onConnectionState = (RTCPeerConnectionState state) {
-        if (state == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
+      _pc!.onAddStream = (MediaStream stream) {
+        _remoteStream = stream;
+        remoteRenderer.srcObject = stream;
+        if (stream.getVideoTracks().isNotEmpty) {
+          _hasRemoteVideo = true;
+        }
+        _safeNotify();
+      };
+
+      _pc!.onIceConnectionState = (RTCIceConnectionState state) async {
+        _iceState = state;
+        if (state == RTCIceConnectionState.RTCIceConnectionStateConnected ||
+            state == RTCIceConnectionState.RTCIceConnectionStateCompleted) {
+          _mediaConnected = true;
+          await RingtoneService.stop();
+          if (!kIsWeb) {
+            try {
+              await Helper.setSpeakerphoneOn(_speakerOn);
+            } catch (_) {}
+          }
           _startTimerIfNeeded();
+        } else if (state == RTCIceConnectionState.RTCIceConnectionStateFailed) {
+          _mediaConnected = false;
+        }
+        _safeNotify();
+      };
+
+      _pc!.onConnectionState = (RTCPeerConnectionState state) async {
+        if (state == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
+          _mediaConnected = true;
+          await RingtoneService.stop();
+          if (!kIsWeb) {
+            try {
+              await Helper.setSpeakerphoneOn(_speakerOn);
+            } catch (_) {}
+          }
+          _startTimerIfNeeded();
+          _safeNotify();
         } else if (state ==
                 RTCPeerConnectionState.RTCPeerConnectionStateFailed ||
             state == RTCPeerConnectionState.RTCPeerConnectionStateClosed) {
@@ -154,7 +214,10 @@ class CallController extends ChangeNotifier {
       }
     };
 
-    final offer = await _pc!.createOffer();
+    final offer = await _pc!.createOffer({
+      'offerToReceiveAudio': true,
+      'offerToReceiveVideo': isVideo,
+    });
     await _pc!.setLocalDescription(offer);
 
     _callId = await CallService.createCallDoc(
@@ -198,7 +261,12 @@ class CallController extends ChangeNotifier {
 
       if (session.status == CallStatus.accepted) {
         _ringTimeoutTimer?.cancel();
-        _startTimerIfNeeded();
+        await RingtoneService.stop();
+        if (!kIsWeb) {
+          try {
+            await Helper.setSpeakerphoneOn(_speakerOn);
+          } catch (_) {}
+        }
       } else if (session.isTerminal) {
         _ringTimeoutTimer?.cancel();
         _durationTimer?.cancel();
@@ -243,11 +311,13 @@ class CallController extends ChangeNotifier {
     );
     _remoteDescSet = true;
 
-    final answer = await _pc!.createAnswer();
+    final answer = await _pc!.createAnswer({
+      'offerToReceiveAudio': true,
+      'offerToReceiveVideo': isVideo,
+    });
     await _pc!.setLocalDescription(answer);
     await CallService.submitAnswer(callId: _callId!, answer: answer);
     _status = CallStatus.accepted;
-    _startTimerIfNeeded();
 
     _candidatesSub =
         CallService.watchRemoteCandidates(
@@ -370,6 +440,7 @@ class CallController extends ChangeNotifier {
       track.stop();
     }
     _localStream?.dispose();
+    _remoteStream?.dispose();
     _pc?.close();
     localRenderer.dispose();
     remoteRenderer.dispose();

@@ -31,6 +31,7 @@ class _CallScreenState extends State<CallScreen>
 
   late final AnimationController _pulseCtrl;
   bool _closing = false;
+  Offset? _pipPosition;
 
   @override
   void initState() {
@@ -85,9 +86,19 @@ class _CallScreenState extends State<CallScreen>
             ? lang.tr('Connecting...', 'সংযুক্ত হচ্ছে...')
             : lang.tr('Ringing', 'রিং হচ্ছে'),
       CallStatus.accepted =>
-        c.elapsedSeconds > 0
-            ? c.formattedDuration
-            : lang.tr('Connected', 'সংযুক্ত'),
+        c.mediaConnected
+            ? (c.elapsedSeconds > 0
+                  ? c.formattedDuration
+                  : lang.tr('Connected', 'সংযুক্ত'))
+            : (c.iceState == RTCIceConnectionState.RTCIceConnectionStateFailed
+                  ? lang.tr(
+                      'Network blocked (TURN needed)',
+                      'নেটওয়ার্ক ব্লক হয়েছে (TURN সার্ভার প্রয়োজন)',
+                    )
+                  : lang.tr(
+                      'Connecting media...',
+                      'অডিও/ভিডিও সংযোগ হচ্ছে...',
+                    )),
       CallStatus.rejected => lang.tr('Declined', 'কল কাটা হয়েছে'),
       CallStatus.missed => lang.tr('No answer', 'উত্তর পাওয়া যায়নি'),
       CallStatus.ended => lang.tr('Call ended', 'কল শেষ হয়েছে'),
@@ -283,32 +294,71 @@ class _CallScreenState extends State<CallScreen>
                   ),
                 ),
 
-                // Local camera PiP for video calls
+                // Draggable local camera PiP for video calls
                 if (c.isVideo && c.cameraEnabled)
-                  Positioned(
-                    right: 14,
-                    bottom: 118,
-                    width: 104,
-                    height: 148,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(18),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: Colors.black,
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.25),
-                            width: 1.2,
+                  Builder(
+                    builder: (context) {
+                      const double pipW = 104;
+                      const double pipH = 148;
+                      final media = MediaQuery.of(context);
+                      final size = media.size;
+                      final minX = 12.0;
+                      final maxX = (size.width - pipW - 12.0).clamp(
+                        minX,
+                        double.infinity,
+                      );
+                      final minY = media.padding.top + 64.0;
+                      final maxY =
+                          (size.height - pipH - 118.0 - media.padding.bottom)
+                              .clamp(minY, double.infinity);
+
+                      final pos = _pipPosition ?? Offset(maxX, maxY);
+                      final left = pos.dx.clamp(minX, maxX);
+                      final top = pos.dy.clamp(minY, maxY);
+
+                      return Positioned(
+                        left: left,
+                        top: top,
+                        width: pipW,
+                        height: pipH,
+                        child: GestureDetector(
+                          onPanUpdate: (details) {
+                            setState(() {
+                              _pipPosition = Offset(
+                                (left + details.delta.dx).clamp(minX, maxX),
+                                (top + details.delta.dy).clamp(minY, maxY),
+                              );
+                            });
+                          },
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(18),
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: Colors.black,
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.35),
+                                  width: 1.4,
+                                ),
+                                borderRadius: BorderRadius.circular(18),
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Colors.black45,
+                                    blurRadius: 10,
+                                    offset: Offset(0, 4),
+                                  ),
+                                ],
+                              ),
+                              child: RTCVideoView(
+                                c.localRenderer,
+                                mirror: true,
+                                objectFit: RTCVideoViewObjectFit
+                                    .RTCVideoViewObjectFitCover,
+                              ),
+                            ),
                           ),
-                          borderRadius: BorderRadius.circular(18),
                         ),
-                        child: RTCVideoView(
-                          c.localRenderer,
-                          mirror: true,
-                          objectFit:
-                              RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
-                        ),
-                      ),
-                    ),
+                      );
+                    },
                   ),
 
                 // WhatsApp-style bottom rounded control sheet

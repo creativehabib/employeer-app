@@ -17,11 +17,47 @@ class CallService {
           'stun:stun.l.google.com:19302',
           'stun:stun1.l.google.com:19302',
           'stun:stun2.l.google.com:19302',
+          'stun:stun3.l.google.com:19302',
+          'stun:stun4.l.google.com:19302',
         ],
       },
     ],
+    'iceCandidatePoolSize': 10,
     'sdpSemantics': 'unified-plan',
   };
+
+  /// Loads WebRTC ICE server config, merging optional TURN servers from
+  /// Firestore `app_config/webrtc` (`iceServers` list) if configured so calls
+  /// work reliably across strict mobile-data NAT networks without rebuilding.
+  static Future<Map<String, dynamic>> loadRtcConfiguration() async {
+    final baseServers = List<Map<String, dynamic>>.from(
+      (rtcConfiguration['iceServers'] as List).map(
+        (e) => Map<String, dynamic>.from(e as Map),
+      ),
+    );
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('app_config')
+          .doc('webrtc')
+          .get();
+      final data = doc.data();
+      final extra = data?['iceServers'];
+      if (extra is List) {
+        for (final item in extra) {
+          if (item is Map) {
+            baseServers.add(Map<String, dynamic>.from(item));
+          }
+        }
+      }
+    } catch (_) {
+      // Fallback gracefully to default STUN servers.
+    }
+    return {
+      'iceServers': baseServers,
+      'iceCandidatePoolSize': 10,
+      'sdpSemantics': 'unified-plan',
+    };
+  }
 
   static CollectionReference<Map<String, dynamic>>? _callsRef() {
     try {
