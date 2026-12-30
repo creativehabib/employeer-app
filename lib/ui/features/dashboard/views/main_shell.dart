@@ -69,9 +69,6 @@ class _MainShellState extends State<MainShell> {
     );
     _employeeVm.addListener(_handleAppUpdateSignal);
     _employeeVm.loadWorkspace();
-    _incomingCallSub = CallService.watchIncomingCall(
-      widget.profile.id,
-    ).listen(_handleIncomingCall);
     PushNotificationService.syncTokenForUser(widget.profile.id);
     PushNotificationService.onCallAccepted = _handleCallkitAccepted;
     PushNotificationService.onChatNotificationTapped = _handleChatNotifTap;
@@ -81,8 +78,10 @@ class _MainShellState extends State<MainShell> {
           await PushNotificationService.consumePendingAcceptedCall();
       if (pendingCall != null && mounted) {
         await _handleCallkitAccepted(pendingCall);
+        _startIncomingCallListener();
         return;
       }
+      _startIncomingCallListener();
       final pendingChat =
           await PushNotificationService.consumePendingChatOpen();
       if (pendingChat != null && mounted) {
@@ -97,6 +96,13 @@ class _MainShellState extends State<MainShell> {
       await PushNotificationService.requestBackgroundCallPermissionsOnce();
       await PushNotificationService.syncTokenForUser(widget.profile.id);
     });
+  }
+
+  void _startIncomingCallListener() {
+    if (!mounted || _incomingCallSub != null) return;
+    _incomingCallSub = CallService.watchIncomingCall(
+      widget.profile.id,
+    ).listen(_handleIncomingCall);
   }
 
   Future<void> _handleChatNotifTap(Map<String, dynamic> data) async {
@@ -139,6 +145,7 @@ class _MainShellState extends State<MainShell> {
     if (!mounted) return;
     final callId = (data['callId'] ?? '').toString();
     if (callId.isEmpty) return;
+    _activeIncomingCallId = callId;
     try {
       final session = await CallService.getCallById(callId);
       if (!mounted || session == null || session.status != CallStatus.ringing) {
