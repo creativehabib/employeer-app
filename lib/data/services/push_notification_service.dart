@@ -84,6 +84,30 @@ class PushNotificationService {
   static String? _cachedWorkerUrl;
   static DateTime? _workerUrlFetchedAt;
   static const String _permPromptedKey = 'call_push_perms_prompted_v2';
+  static const String _pendingCallKey = 'pending_accepted_call_json_v1';
+
+  /// Top-level CallKit background handler called when the user taps Accept
+  /// while the Flutter app is closed or in the background.
+  @pragma('vm:entry-point')
+  static Future<void> callkitBackgroundHandler(CallEvent event) async {
+    if (event is CallEventActionCallAccept) {
+      final extra = event.callKitParams.extra ?? <String, dynamic>{};
+      final callId = (extra['callId'] ?? event.callKitParams.id).toString();
+      if (callId.isNotEmpty) {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString(
+            _pendingCallKey,
+            jsonEncode({
+              ...extra,
+              'callId': callId,
+              'acceptedAtMs': DateTime.now().millisecondsSinceEpoch,
+            }),
+          );
+        } catch (_) {}
+      }
+    }
+  }
 
   /// Prompts users once for notification, background battery, full-screen
   /// incoming call intent (Android 14+), and display-over-other-apps
@@ -137,14 +161,29 @@ class PushNotificationService {
     }
     if (kIsWeb) return null;
     try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString(_pendingCallKey);
+      if (saved != null && saved.isNotEmpty) {
+        await prefs.remove(_pendingCallKey);
+        final decoded = jsonDecode(saved);
+        if (decoded is Map) {
+          final map = Map<String, dynamic>.from(decoded);
+          final acceptedAtMs = (map['acceptedAtMs'] as num?)?.toInt() ?? 0;
+          final ageSec =
+              (DateTime.now().millisecondsSinceEpoch - acceptedAtMs) ~/ 1000;
+          if (acceptedAtMs == 0 || ageSec <= 90) {
+            return map;
+          }
+        }
+      }
+    } catch (_) {}
+    try {
       final calls = await FlutterCallkitIncoming.activeCalls();
       for (final call in calls) {
-        if (call.isAccepted) {
-          final extra = call.extra ?? <String, dynamic>{};
-          final callId = (extra['callId'] ?? call.id).toString();
-          if (callId.isNotEmpty) {
-            return {...extra, 'callId': callId};
-          }
+        final extra = call.extra ?? <String, dynamic>{};
+        final callId = (extra['callId'] ?? call.id).toString();
+        if (callId.isNotEmpty && call.isAccepted) {
+          return {...extra, 'callId': callId};
         }
       }
     } catch (_) {}
@@ -236,6 +275,11 @@ class PushNotificationService {
 
     try {
       FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+      try {
+        await FlutterCallkitIncoming.onBackgroundMessage(
+          callkitBackgroundHandler,
+        );
+      } catch (_) {}
       await ensureLocalNotificationsInitialized();
       await FirebaseMessaging.instance.requestPermission(
         alert: true,
