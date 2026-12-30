@@ -51,7 +51,7 @@ class MainShell extends StatefulWidget {
   State<MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends State<MainShell> {
+class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   late final EmployeeViewModel _employeeVm;
   StreamSubscription<CallSession?>? _incomingCallSub;
   String? _activeIncomingCallId;
@@ -63,6 +63,7 @@ class _MainShellState extends State<MainShell> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _employeeVm = EmployeeViewModel(
       repository: widget.repository,
       profile: widget.profile,
@@ -96,6 +97,17 @@ class _MainShellState extends State<MainShell> {
       await PushNotificationService.requestBackgroundCallPermissionsOnce();
       await PushNotificationService.syncTokenForUser(widget.profile.id);
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      PushNotificationService.consumePendingAcceptedCall().then((pending) {
+        if (pending != null && mounted) {
+          _handleCallkitAccepted(pending);
+        }
+      });
+    }
   }
 
   void _startIncomingCallListener() {
@@ -295,6 +307,7 @@ class _MainShellState extends State<MainShell> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     PushNotificationService.onCallAccepted = null;
     PushNotificationService.onChatNotificationTapped = null;
     _incomingCallSub?.cancel();

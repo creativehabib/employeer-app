@@ -17,8 +17,10 @@ Future<void> main() async {
   await AppUpdateService.initInstalledVersion();
   final localStorage = await LocalStorageService.create();
   final firebaseReady = await EmployeeRepository.tryInitFirebase();
+  var skipSplash = false;
   if (firebaseReady) {
     await PushNotificationService.initialize();
+    skipSplash = await PushNotificationService.hasPendingLaunchIntent();
   }
   final repository = EmployeeRepository(
     localStorage: localStorage,
@@ -32,6 +34,7 @@ Future<void> main() async {
       repository: repository,
       languageController: languageController,
       themeController: themeController,
+      skipSplash: skipSplash,
     ),
   );
 }
@@ -42,11 +45,13 @@ class EmployeerApp extends StatefulWidget {
     required this.repository,
     this.languageController,
     this.themeController,
+    this.skipSplash = false,
   });
 
   final EmployeeRepository repository;
   final LanguageController? languageController;
   final ThemeController? themeController;
+  final bool skipSplash;
 
   @override
   State<EmployeerApp> createState() => _EmployeerAppState();
@@ -61,6 +66,7 @@ class _EmployeerAppState extends State<EmployeerApp> {
   @override
   void initState() {
     super.initState();
+    _splashDone = widget.skipSplash;
     _authViewModel = AuthViewModel(repository: widget.repository)
       ..restoreSession();
     _languageController = widget.languageController ?? LanguageController();

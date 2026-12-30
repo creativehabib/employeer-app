@@ -67,6 +67,31 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   }
 }
 
+const String _kPendingCallKey = 'pending_accepted_call_json_v1';
+
+/// Top-level CallKit background handler called when the user taps Accept
+/// while the Flutter app is closed or in the background.
+@pragma('vm:entry-point')
+Future<void> callkitBackgroundHandler(CallEvent event) async {
+  if (event is CallEventActionCallAccept) {
+    final extra = event.callKitParams.extra ?? <String, dynamic>{};
+    final callId = (extra['callId'] ?? event.callKitParams.id).toString();
+    if (callId.isNotEmpty) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(
+          _kPendingCallKey,
+          jsonEncode({
+            ...extra,
+            'callId': callId,
+            'acceptedAtMs': DateTime.now().millisecondsSinceEpoch,
+          }),
+        );
+      } catch (_) {}
+    }
+  }
+}
+
 /// Manages FCM tokens, closed-app full-screen incoming call UI (CallKit),
 /// and chat message push notifications.
 class PushNotificationService {
@@ -84,30 +109,6 @@ class PushNotificationService {
   static String? _cachedWorkerUrl;
   static DateTime? _workerUrlFetchedAt;
   static const String _permPromptedKey = 'call_push_perms_prompted_v2';
-  static const String _pendingCallKey = 'pending_accepted_call_json_v1';
-
-  /// Top-level CallKit background handler called when the user taps Accept
-  /// while the Flutter app is closed or in the background.
-  @pragma('vm:entry-point')
-  static Future<void> callkitBackgroundHandler(CallEvent event) async {
-    if (event is CallEventActionCallAccept) {
-      final extra = event.callKitParams.extra ?? <String, dynamic>{};
-      final callId = (extra['callId'] ?? event.callKitParams.id).toString();
-      if (callId.isNotEmpty) {
-        try {
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.setString(
-            _pendingCallKey,
-            jsonEncode({
-              ...extra,
-              'callId': callId,
-              'acceptedAtMs': DateTime.now().millisecondsSinceEpoch,
-            }),
-          );
-        } catch (_) {}
-      }
-    }
-  }
 
   /// Prompts users once for notification, background battery, full-screen
   /// incoming call intent (Android 14+), and display-over-other-apps
@@ -151,6 +152,33 @@ class PushNotificationService {
     }
   }
 
+  /// Fast check used at startup to skip the welcome splash screen when
+  /// launching directly from an accepted call or a tapped chat notification.
+  static Future<bool> hasPendingLaunchIntent() async {
+    if (_pendingAcceptedCall != null || _pendingChatOpen != null) return true;
+    if (kIsWeb) return false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      final saved = prefs.getString(_kPendingCallKey);
+      if (saved != null && saved.isNotEmpty) return true;
+    } catch (_) {}
+    try {
+      final calls = await FlutterCallkitIncoming.activeCalls();
+      for (final call in calls) {
+        if (call.isAccepted) return true;
+      }
+    } catch (_) {}
+    try {
+      final initialMsg = await FirebaseMessaging.instance.getInitialMessage();
+      if (initialMsg != null && initialMsg.data['type'] == 'chat_message') {
+        _pendingChatOpen = Map<String, dynamic>.from(initialMsg.data);
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
   /// Checks if the user tapped "Accept" on a full-screen CallKit call while
   /// the app was killed/closed and returns its call metadata once.
   static Future<Map<String, dynamic>?> consumePendingAcceptedCall() async {
@@ -162,9 +190,10 @@ class PushNotificationService {
     if (kIsWeb) return null;
     try {
       final prefs = await SharedPreferences.getInstance();
-      final saved = prefs.getString(_pendingCallKey);
+      await prefs.reload();
+      final saved = prefs.getString(_kPendingCallKey);
       if (saved != null && saved.isNotEmpty) {
-        await prefs.remove(_pendingCallKey);
+        await prefs.remove(_kPendingCallKey);
         final decoded = jsonDecode(saved);
         if (decoded is Map) {
           final map = Map<String, dynamic>.from(decoded);
