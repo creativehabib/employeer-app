@@ -159,7 +159,9 @@ service cloud.firestore {
     //   - participantNames: map (optional, max 2 entries)
     //   - participantPhotos: map (optional, max 2 entries)
     //   - lastMessage: string (required, 0..1000 chars)
-    //   - lastSenderId: string (required, must equal request.auth.uid)
+    //   - lastSenderId: string (required, must equal request.auth.uid on create and non-read-receipt updates)
+    //   - lastReadBy: map (optional, max 2 entries; participant UID -> last read timestamp)
+    //   - typingBy: map (optional, max 2 entries; participant UID -> bool)
     //   - updatedAt: timestamp (required)
     //
     // Subcollection: chats/{chatId}/messages
@@ -175,9 +177,13 @@ service cloud.firestore {
     //   - replyToText: string | null (optional, 0..500 chars or null)
     //   - isDeleted: bool (optional; false on create, true on soft-delete)
     //   - isForwarded: bool (optional)
-    //   - messageType: string (optional, enum: 'text' | 'voice')
+    //   - messageType: string (optional, enum: 'text' | 'voice' | 'image' | 'file')
     //   - audioBase64: string | null (optional, 0..350000 chars or null)
     //   - audioDurationSec: int | null (optional, 0..120 or null)
+    //   - mediaBase64: string | null (optional, 0..700000 chars or null)
+    //   - fileName: string | null (optional, 0..255 chars or null)
+    //   - fileSize: int | null (optional, 0..600000 or null)
+    //   - mimeType: string | null (optional, 0..128 chars or null)
     //
     // ===============================================================
 
@@ -722,6 +728,8 @@ service cloud.firestore {
         'participantPhotos',
         'lastMessage',
         'lastSenderId',
+        'lastReadBy',
+        'typingBy',
         'updatedAt'
       ];
       return hasOnlyAllowedFields(allowedFields) &&
@@ -733,10 +741,12 @@ service cloud.firestore {
         data.lastMessage is string &&
         data.lastMessage.size() <= 1000 &&
         data.lastSenderId is string &&
-        data.lastSenderId == request.auth.uid &&
+        data.lastSenderId.size() <= 128 &&
         data.updatedAt is timestamp &&
         (!('participantNames' in data) || (data.participantNames is map && data.participantNames.size() <= 2)) &&
-        (!('participantPhotos' in data) || (data.participantPhotos is map && data.participantPhotos.size() <= 2));
+        (!('participantPhotos' in data) || (data.participantPhotos is map && data.participantPhotos.size() <= 2)) &&
+        (!('lastReadBy' in data) || (data.lastReadBy is map && data.lastReadBy.size() <= 2)) &&
+        (!('typingBy' in data) || (data.typingBy is map && data.typingBy.size() <= 2));
     }
 
     function isValidChatMessage(data) {
@@ -752,7 +762,11 @@ service cloud.firestore {
         'isForwarded',
         'messageType',
         'audioBase64',
-        'audioDurationSec'
+        'audioDurationSec',
+        'mediaBase64',
+        'fileName',
+        'fileSize',
+        'mimeType'
       ];
       return hasOnlyAllowedFields(allowedFields) &&
         data.senderId is string &&
@@ -767,9 +781,34 @@ service cloud.firestore {
         (!('replyToText' in data) || data.replyToText == null || (data.replyToText is string && data.replyToText.size() <= 500)) &&
         (!('isDeleted' in data) || data.isDeleted is bool) &&
         (!('isForwarded' in data) || data.isForwarded is bool) &&
-        (!('messageType' in data) || data.messageType in ['text', 'voice']) &&
+        (!('messageType' in data) || data.messageType in ['text', 'voice', 'image', 'file']) &&
         (!('audioBase64' in data) || data.audioBase64 == null || (data.audioBase64 is string && data.audioBase64.size() <= 350000)) &&
-        (!('audioDurationSec' in data) || data.audioDurationSec == null || (data.audioDurationSec is int && data.audioDurationSec >= 0 && data.audioDurationSec <= 120));
+        (!('audioDurationSec' in data) || data.audioDurationSec == null || (data.audioDurationSec is int && data.audioDurationSec >= 0 && data.audioDurationSec <= 120)) &&
+        (!('mediaBase64' in data) || data.mediaBase64 == null || (data.mediaBase64 is string && data.mediaBase64.size() <= 700000)) &&
+        (!('fileName' in data) || data.fileName == null || (data.fileName is string && data.fileName.size() <= 255)) &&
+        (!('fileSize' in data) || data.fileSize == null || (data.fileSize is int && data.fileSize >= 0 && data.fileSize <= 600000)) &&
+        (!('mimeType' in data) || data.mimeType == null || (data.mimeType is string && data.mimeType.size() <= 128));
+    }
+
+    function isValidUserTokens(data) {
+      let allowedFields = ['tokens', 'updatedAt', 'platform'];
+      return hasOnlyAllowedFields(allowedFields) &&
+        'tokens' in data &&
+        data.tokens is list &&
+        data.tokens.size() <= 10 &&
+        (
+          data.tokens.size() == 0 ||
+          validStringLength(data.tokens[0], 1, 4096)
+        ) &&
+        (
+          !('updatedAt' in data) ||
+          data.updatedAt is timestamp ||
+          validStringLength(data.updatedAt, 0, 64)
+        ) &&
+        (
+          !('platform' in data) ||
+          validStringLength(data.platform, 0, 32)
+        );
     }
 
     // ===============================================================
@@ -932,20 +971,30 @@ service cloud.firestore {
       // Only active verified participants can create a 1-to-1 chat thread containing themselves.
       allow create: if isActiveUser() &&
         isValidChat(request.resource.data) &&
-        request.auth.uid in request.resource.data.participants;
+        request.auth.uid in request.resource.data.participants &&
+        request.resource.data.lastSenderId == request.auth.uid;
 
-      // Only active verified participants can update metadata/last message; participants list is immutable.
+      // Only active verified participants can update metadata/last message, read receipts, or typing indicators; participants list is immutable.
+      // Read-receipt/typing-only updates ('lastReadBy', 'typingBy') do not require lastSenderId == request.auth.uid so the receiver can mark messages read or show typing status.
       allow update: if isActiveUser() &&
         request.auth.uid in resource.data.participants &&
         request.resource.data.participants == resource.data.participants &&
         isValidChat(request.resource.data) &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'lastMessage',
-          'lastSenderId',
-          'updatedAt',
-          'participantNames',
-          'participantPhotos'
-        ]);
+        (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastReadBy', 'typingBy']) ||
+          (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'lastMessage',
+              'lastSenderId',
+              'updatedAt',
+              'participantNames',
+              'participantPhotos',
+              'lastReadBy',
+              'typingBy'
+            ]) &&
+            request.resource.data.lastSenderId == request.auth.uid
+          )
+        );
 
       allow delete: if false;
 
@@ -971,7 +1020,7 @@ service cloud.firestore {
           isValidChatMessage(request.resource.data) &&
           (
             request.resource.data.text.size() >= 1 ||
-            ('messageType' in request.resource.data && request.resource.data.messageType == 'voice')
+            ('messageType' in request.resource.data && request.resource.data.messageType in ['voice', 'image', 'file'])
           ) &&
           (!('isDeleted' in request.resource.data) || request.resource.data.isDeleted == false);
 
@@ -989,13 +1038,28 @@ service cloud.firestore {
             'replyToSender',
             'replyToText',
             'audioBase64',
-            'audioDurationSec'
+            'audioDurationSec',
+            'mediaBase64',
+            'fileName',
+            'fileSize',
+            'mimeType'
           ]) &&
           request.resource.data.isDeleted == true &&
           request.resource.data.text.size() <= 100;
 
         allow delete: if false;
       }
+    }
+
+    match /user_tokens/{uid} {
+      // Private per-user FCM push notification tokens (read by Cloud Functions Admin SDK).
+      // Owners can manage only their own token document; listing is disabled.
+      allow get: if isAuthenticated() && request.auth.uid == uid;
+      allow list: if false;
+      allow create, update: if isAuthenticated() &&
+        request.auth.uid == uid &&
+        isValidUserTokens(request.resource.data);
+      allow delete: if isAuthenticated() && request.auth.uid == uid;
     }
 
     // Default deny-all fallback

@@ -15,6 +15,10 @@ class ChatMessage {
     this.messageType = 'text',
     this.audioBase64,
     this.audioDurationSec,
+    this.mediaBase64,
+    this.fileName,
+    this.fileSize,
+    this.mimeType,
   });
 
   final String id;
@@ -30,11 +34,27 @@ class ChatMessage {
   final String messageType;
   final String? audioBase64;
   final int? audioDurationSec;
+  final String? mediaBase64;
+  final String? fileName;
+  final int? fileSize;
+  final String? mimeType;
 
   bool get isVoice =>
       messageType == 'voice' &&
       audioBase64 != null &&
       audioBase64!.isNotEmpty &&
+      !isDeleted;
+
+  bool get isImage =>
+      messageType == 'image' &&
+      mediaBase64 != null &&
+      mediaBase64!.isNotEmpty &&
+      !isDeleted;
+
+  bool get isFile =>
+      messageType == 'file' &&
+      mediaBase64 != null &&
+      mediaBase64!.isNotEmpty &&
       !isDeleted;
 
   bool get hasReply =>
@@ -55,6 +75,10 @@ class ChatMessage {
       messageType: (map['messageType'] as String?) ?? 'text',
       audioBase64: map['audioBase64'] as String?,
       audioDurationSec: (map['audioDurationSec'] as num?)?.toInt(),
+      mediaBase64: map['mediaBase64'] as String?,
+      fileName: map['fileName'] as String?,
+      fileSize: (map['fileSize'] as num?)?.toInt(),
+      mimeType: map['mimeType'] as String?,
     );
   }
 
@@ -74,6 +98,8 @@ class ChatThread {
     required this.lastMessage,
     required this.lastSenderId,
     this.updatedAt,
+    this.lastReadBy = const {},
+    this.typingBy = const {},
   });
 
   final String chatId;
@@ -83,6 +109,8 @@ class ChatThread {
   final String lastMessage;
   final String lastSenderId;
   final DateTime? updatedAt;
+  final Map<String, DateTime> lastReadBy;
+  final Map<String, bool> typingBy;
 
   static String chatIdFor(String uidA, String uidB) {
     final ids = [uidA.trim(), uidB.trim()]..sort();
@@ -100,6 +128,21 @@ class ChatThread {
     final namesRaw = map['participantNames'];
     final photosRaw = map['participantPhotos'];
     final participantsRaw = map['participants'];
+    final readByRaw = map['lastReadBy'];
+    final readBy = <String, DateTime>{};
+    if (readByRaw is Map) {
+      readByRaw.forEach((k, v) {
+        final dt = ChatMessage._parseTime(v);
+        if (dt != null) readBy[k.toString()] = dt;
+      });
+    }
+    final typingRaw = map['typingBy'];
+    final typingBy = <String, bool>{};
+    if (typingRaw is Map) {
+      typingRaw.forEach((k, v) {
+        if (v is bool) typingBy[k.toString()] = v;
+      });
+    }
 
     return ChatThread(
       chatId: id,
@@ -115,6 +158,8 @@ class ChatThread {
       lastMessage: (map['lastMessage'] as String?) ?? '',
       lastSenderId: (map['lastSenderId'] as String?) ?? '',
       updatedAt: ChatMessage._parseTime(map['updatedAt']),
+      lastReadBy: readBy,
+      typingBy: typingBy,
     );
   }
 }

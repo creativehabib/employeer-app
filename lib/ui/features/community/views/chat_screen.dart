@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:record/record.dart';
@@ -61,6 +64,11 @@ class _ChatScreenState extends State<ChatScreen> {
   final AudioRecorder _recorder = AudioRecorder();
   late final String _chatId;
   Stream<List<ChatMessage>>? _stream;
+  StreamSubscription<ChatThread?>? _threadSub;
+  DateTime? _peerLastReadAt;
+  bool _peerTyping = false;
+  bool _localTyping = false;
+  Timer? _typingTimer;
   List<ChatMessage> _cachedMessages = const [];
   Set<String> _hiddenIds = {};
   Set<String> _starredIds = {};
@@ -180,6 +188,7 @@ class _ChatScreenState extends State<ChatScreen> {
       if (nonEmpty != _hasText && mounted) {
         setState(() => _hasText = nonEmpty);
       }
+      _onTypingChanged(nonEmpty);
     });
     _focusNode.addListener(() {
       if (_focusNode.hasFocus && _showEmojiPicker && mounted) {
@@ -226,12 +235,76 @@ class _ChatScreenState extends State<ChatScreen> {
       _initializing = false;
       if (exists) {
         _stream = ChatService.watchMessages(_chatId);
+        ChatService.markChatReadRemote(
+          chatId: _chatId,
+          myUid: widget.myProfile.id,
+        );
+        _subscribeThread();
+      }
+    });
+  }
+
+  void _subscribeThread() {
+    _threadSub?.cancel();
+    _threadSub = ChatService.watchThread(_chatId).listen((thread) {
+      if (!mounted || thread == null) return;
+      final peerRead = thread.lastReadBy[widget.peer.uid];
+      final peerTyping = thread.typingBy[widget.peer.uid] == true;
+      if (peerRead != _peerLastReadAt || peerTyping != _peerTyping) {
+        setState(() {
+          _peerLastReadAt = peerRead;
+          _peerTyping = peerTyping;
+        });
+      }
+    });
+  }
+
+  void _onTypingChanged(bool hasContent) {
+    if (widget.messagesStream != null || !_threadCreated) return;
+    _typingTimer?.cancel();
+    if (!hasContent) {
+      if (_localTyping) {
+        _localTyping = false;
+        ChatService.setTyping(
+          chatId: _chatId,
+          myUid: widget.myProfile.id,
+          isTyping: false,
+        );
+      }
+      return;
+    }
+    if (!_localTyping) {
+      _localTyping = true;
+      ChatService.setTyping(
+        chatId: _chatId,
+        myUid: widget.myProfile.id,
+        isTyping: true,
+      );
+    }
+    _typingTimer = Timer(const Duration(milliseconds: 2500), () {
+      if (_localTyping) {
+        _localTyping = false;
+        ChatService.setTyping(
+          chatId: _chatId,
+          myUid: widget.myProfile.id,
+          isTyping: false,
+        );
       }
     });
   }
 
   @override
   void dispose() {
+    _typingTimer?.cancel();
+    if (_localTyping && widget.messagesStream == null && _threadCreated) {
+      _localTyping = false;
+      ChatService.setTyping(
+        chatId: _chatId,
+        myUid: widget.myProfile.id,
+        isTyping: false,
+      );
+    }
+    _threadSub?.cancel();
     _highlightTimer?.cancel();
     _recordTimer?.cancel();
     _recorder.dispose();
@@ -436,6 +509,240 @@ class _ChatScreenState extends State<ChatScreen> {
       );
   }
 
+  String _formatFileSize(int? bytes) {
+    if (bytes == null || bytes <= 0) return '';
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+
+  Future<void> _pickAndSendImage(ImageSource source) async {
+    if (_sending) return;
+    try {
+      if (source == ImageSource.camera) {
+        final perm = await Permission.camera.request();
+        if (!perm.isGranted) {
+          _showFeatureNotice(
+            'Camera permission is required to take photos.',
+            'ছবি তোলার জন্য ক্যামেরা পারমিশন প্রয়োজন।',
+          );
+          return;
+        }
+      }
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(
+        source: source,
+        maxWidth: 960,
+        maxHeight: 960,
+        imageQuality: 68,
+      );
+      if (picked == null || !mounted) return;
+      final bytes = await picked.readAsBytes();
+      if (bytes.length > 500000) {
+        _showFeatureNotice(
+          'Photo is too large (max ~500 KB on free tier). Please try a smaller photo.',
+          'ছবিটি অনেক বড় (ফ্রি টিয়ারে সর্বোচ্চ ~৫০০ KB)। ছোট ছবি নির্বাচন করুন।',
+        );
+        return;
+      }
+      setState(() => _sending = true);
+      final encoded = base64Encode(bytes);
+      final reply = _replyTo;
+      await ChatService.sendImageMessage(
+        myUid: widget.myProfile.id,
+        myName: widget.myProfile.fullName,
+        myPhoto: widget.myProfile.photoBase64,
+        peerUid: widget.peer.uid,
+        peerName: widget.peer.fullName,
+        peerPhoto: widget.peer.photoBase64,
+        mediaBase64: encoded,
+        fileName: picked.name.isNotEmpty ? picked.name : 'photo.jpg',
+        fileSize: bytes.length,
+        replyTo: reply,
+      );
+      if (!mounted) return;
+      setState(() {
+        _replyTo = null;
+        _sending = false;
+        if (!_threadCreated) {
+          _threadCreated = true;
+          _stream = ChatService.watchMessages(_chatId);
+          _subscribeThread();
+        }
+      });
+      _scrollToBottom();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _sending = false);
+      _showFeatureNotice(
+        'Could not send photo: $e',
+        'ছবি পাঠানো যায়নি। আবার চেষ্টা করুন।',
+      );
+    }
+  }
+
+  Future<void> _pickAndSendDocument() async {
+    if (_sending) return;
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const [
+          'pdf',
+          'doc',
+          'docx',
+          'xls',
+          'xlsx',
+          'txt',
+          'csv',
+          'png',
+          'jpg',
+          'jpeg',
+        ],
+        withData: true,
+      );
+      if (result == null || result.files.isEmpty || !mounted) return;
+      final file = result.files.first;
+      Uint8List? bytes = file.bytes;
+      if (bytes == null && file.path != null) {
+        bytes = await File(file.path!).readAsBytes();
+      }
+      if (bytes == null || bytes.isEmpty) return;
+      if (bytes.length > 500000) {
+        _showFeatureNotice(
+          'File is too large (max ~500 KB on free tier). Please compress it first.',
+          'ফাইলটি অনেক বড় (ফ্রি টিয়ারে সর্বোচ্চ ~৫০০ KB)। ছোট করে পাঠান।',
+        );
+        return;
+      }
+      final ext = (file.extension ?? '').toLowerCase();
+      final isImageExt = ext == 'jpg' || ext == 'jpeg' || ext == 'png';
+      final mime = switch (ext) {
+        'pdf' => 'application/pdf',
+        'doc' => 'application/msword',
+        'docx' =>
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'xls' => 'application/vnd.ms-excel',
+        'xlsx' =>
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'txt' => 'text/plain',
+        'csv' => 'text/csv',
+        'png' => 'image/png',
+        'jpg' || 'jpeg' => 'image/jpeg',
+        _ => 'application/octet-stream',
+      };
+      setState(() => _sending = true);
+      final encoded = base64Encode(bytes);
+      final reply = _replyTo;
+      if (isImageExt) {
+        await ChatService.sendImageMessage(
+          myUid: widget.myProfile.id,
+          myName: widget.myProfile.fullName,
+          myPhoto: widget.myProfile.photoBase64,
+          peerUid: widget.peer.uid,
+          peerName: widget.peer.fullName,
+          peerPhoto: widget.peer.photoBase64,
+          mediaBase64: encoded,
+          fileName: file.name,
+          fileSize: bytes.length,
+          mimeType: mime,
+          replyTo: reply,
+        );
+      } else {
+        await ChatService.sendFileMessage(
+          myUid: widget.myProfile.id,
+          myName: widget.myProfile.fullName,
+          myPhoto: widget.myProfile.photoBase64,
+          peerUid: widget.peer.uid,
+          peerName: widget.peer.fullName,
+          peerPhoto: widget.peer.photoBase64,
+          mediaBase64: encoded,
+          fileName: file.name,
+          fileSize: bytes.length,
+          mimeType: mime,
+          replyTo: reply,
+        );
+      }
+      if (!mounted) return;
+      setState(() {
+        _replyTo = null;
+        _sending = false;
+        if (!_threadCreated) {
+          _threadCreated = true;
+          _stream = ChatService.watchMessages(_chatId);
+          _subscribeThread();
+        }
+      });
+      _scrollToBottom();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _sending = false);
+      _showFeatureNotice(
+        'Could not send file: $e',
+        'ফাইল পাঠানো যায়নি। আবার চেষ্টা করুন।',
+      );
+    }
+  }
+
+  void _openImageViewer(ChatMessage m) {
+    final b64 = m.mediaBase64;
+    if (b64 == null || b64.isEmpty) return;
+    final bytes = base64Decode(b64);
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (ctx) => Scaffold(
+          backgroundColor: Colors.black,
+          appBar: AppBar(
+            backgroundColor: Colors.black,
+            foregroundColor: Colors.white,
+            title: Text(
+              m.fileName ?? m.senderName,
+              style: const TextStyle(fontSize: 15),
+            ),
+          ),
+          body: Center(
+            child: InteractiveViewer(
+              maxScale: 4,
+              child: Image.memory(bytes, fit: BoxFit.contain),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _saveDocumentToDevice(ChatMessage m) async {
+    final b64 = m.mediaBase64;
+    if (b64 == null || b64.isEmpty) return;
+    try {
+      final bytes = base64Decode(b64);
+      final dir = await getApplicationDocumentsDirectory();
+      final safeName = (m.fileName ?? 'document_${m.id}').replaceAll(
+        RegExp(r'[^A-Za-z0-9._-]'),
+        '_',
+      );
+      final outFile = File('${dir.path}/$safeName');
+      await outFile.writeAsBytes(bytes, flush: true);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            widget.languageController.tr(
+              'Saved: $safeName',
+              'সংরক্ষিত হয়েছে: $safeName',
+            ),
+          ),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (_) {
+      _showFeatureNotice(
+        'Could not save document on this device.',
+        'ফাইলটি সংরক্ষণ করা যায়নি।',
+      );
+    }
+  }
+
   void _openAttachmentSheet() {
     final lang = widget.languageController;
     final tokens = context.tokens;
@@ -472,10 +779,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   color: const Color(0xFF5F66CD),
                   onTap: () {
                     Navigator.pop(ctx);
-                    _showFeatureNotice(
-                      'Document sharing is ready to connect with local storage/upload.',
-                      'ডকুমেন্ট শেয়ারিং শীঘ্রই লোকাল স্টোরেজের সাথে যুক্ত করা হবে।',
-                    );
+                    _pickAndSendDocument();
                   },
                 ),
                 _AttachOption(
@@ -484,10 +788,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   color: const Color(0xFFD3396D),
                   onTap: () {
                     Navigator.pop(ctx);
-                    _showFeatureNotice(
-                      'Camera photo sharing will be connected next.',
-                      'ক্যামেরা থেকে ছবি পাঠানো শীঘ্রই যুক্ত হবে।',
-                    );
+                    _pickAndSendImage(ImageSource.camera);
                   },
                 ),
                 _AttachOption(
@@ -496,10 +797,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   color: const Color(0xFFAC44CF),
                   onTap: () {
                     Navigator.pop(ctx);
-                    _showFeatureNotice(
-                      'Gallery image sharing will be connected next.',
-                      'গ্যালারি থেকে ছবি পাঠানো শীঘ্রই যুক্ত হবে।',
-                    );
+                    _pickAndSendImage(ImageSource.gallery);
                   },
                 ),
                 _AttachOption(
@@ -659,16 +957,30 @@ class _ChatScreenState extends State<ChatScreen> {
 
     if (target == null || !mounted) return;
     try {
-      await ChatService.sendMessage(
-        myUid: widget.myProfile.id,
-        myName: widget.myProfile.fullName,
-        myPhoto: widget.myProfile.photoBase64,
-        peerUid: target.uid,
-        peerName: target.fullName,
-        peerPhoto: target.photoBase64,
-        text: m.text,
-        isForwarded: true,
-      );
+      if (m.isVoice) {
+        await ChatService.sendVoiceMessage(
+          myUid: widget.myProfile.id,
+          myName: widget.myProfile.fullName,
+          myPhoto: widget.myProfile.photoBase64,
+          peerUid: target.uid,
+          peerName: target.fullName,
+          peerPhoto: target.photoBase64,
+          audioBase64: m.audioBase64!,
+          durationSec: m.audioDurationSec ?? 1,
+          isForwarded: true,
+        );
+      } else {
+        await ChatService.sendMessage(
+          myUid: widget.myProfile.id,
+          myName: widget.myProfile.fullName,
+          myPhoto: widget.myProfile.photoBase64,
+          peerUid: target.uid,
+          peerName: target.fullName,
+          peerPhoto: target.photoBase64,
+          text: m.text,
+          isForwarded: true,
+        );
+      }
       if (mounted) {
         _showFeatureNotice(
           'Forwarded to ${target.fullName}.',
@@ -884,16 +1196,30 @@ class _ChatScreenState extends State<ChatScreen> {
     _clearSelection();
     for (final m in selected) {
       try {
-        await ChatService.sendMessage(
-          myUid: widget.myProfile.id,
-          myName: widget.myProfile.fullName,
-          myPhoto: widget.myProfile.photoBase64,
-          peerUid: target.uid,
-          peerName: target.fullName,
-          peerPhoto: target.photoBase64,
-          text: m.text,
-          isForwarded: true,
-        );
+        if (m.isVoice) {
+          await ChatService.sendVoiceMessage(
+            myUid: widget.myProfile.id,
+            myName: widget.myProfile.fullName,
+            myPhoto: widget.myProfile.photoBase64,
+            peerUid: target.uid,
+            peerName: target.fullName,
+            peerPhoto: target.photoBase64,
+            audioBase64: m.audioBase64!,
+            durationSec: m.audioDurationSec ?? 1,
+            isForwarded: true,
+          );
+        } else {
+          await ChatService.sendMessage(
+            myUid: widget.myProfile.id,
+            myName: widget.myProfile.fullName,
+            myPhoto: widget.myProfile.photoBase64,
+            peerUid: target.uid,
+            peerName: target.fullName,
+            peerPhoto: target.photoBase64,
+            text: m.text,
+            isForwarded: true,
+          );
+        }
       } catch (_) {}
     }
     if (mounted) {
@@ -1291,7 +1617,18 @@ class _ChatScreenState extends State<ChatScreen> {
                               color: tokens.textPrimary,
                             ),
                           ),
-                          if (peer.designation.isNotEmpty ||
+                          if (_peerTyping)
+                            Text(
+                              lang.tr('typing...', 'টাইপ করছে...'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: _waEmerald,
+                              ),
+                            )
+                          else if (peer.designation.isNotEmpty ||
                               peer.organizationName.isNotEmpty)
                             Text(
                               [
@@ -1814,6 +2151,138 @@ class _ChatScreenState extends State<ChatScreen> {
                                                   isMine: isMine,
                                                   isDark: isDark,
                                                 )
+                                              else if (m.isImage)
+                                                GestureDetector(
+                                                  onTap: () =>
+                                                      _openImageViewer(m),
+                                                  child: ClipRRect(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          10,
+                                                        ),
+                                                    child: Image.memory(
+                                                      base64Decode(
+                                                        m.mediaBase64!,
+                                                      ),
+                                                      width: 220,
+                                                      fit: BoxFit.cover,
+                                                      errorBuilder: (_, _, _) =>
+                                                          const Padding(
+                                                            padding:
+                                                                EdgeInsets.all(
+                                                                  16,
+                                                                ),
+                                                            child: Icon(
+                                                              Icons
+                                                                  .broken_image_rounded,
+                                                            ),
+                                                          ),
+                                                    ),
+                                                  ),
+                                                )
+                                              else if (m.isFile)
+                                                InkWell(
+                                                  borderRadius:
+                                                      BorderRadius.circular(10),
+                                                  onTap: () =>
+                                                      _saveDocumentToDevice(m),
+                                                  child: Container(
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 10,
+                                                          vertical: 8,
+                                                        ),
+                                                    decoration: BoxDecoration(
+                                                      color: Colors.black
+                                                          .withValues(
+                                                            alpha: isDark
+                                                                ? 0.2
+                                                                : 0.05,
+                                                          ),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            10,
+                                                          ),
+                                                    ),
+                                                    child: Row(
+                                                      mainAxisSize:
+                                                          MainAxisSize.min,
+                                                      children: [
+                                                        const Icon(
+                                                          Icons
+                                                              .description_rounded,
+                                                          color: _waEmerald,
+                                                          size: 28,
+                                                        ),
+                                                        const SizedBox(
+                                                          width: 8,
+                                                        ),
+                                                        Flexible(
+                                                          child: Column(
+                                                            crossAxisAlignment:
+                                                                CrossAxisAlignment
+                                                                    .start,
+                                                            children: [
+                                                              Text(
+                                                                m.fileName ??
+                                                                    m.text,
+                                                                maxLines: 1,
+                                                                overflow:
+                                                                    TextOverflow
+                                                                        .ellipsis,
+                                                                style: TextStyle(
+                                                                  fontSize:
+                                                                      13.5,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w600,
+                                                                  color: isDark
+                                                                      ? Colors
+                                                                            .white
+                                                                      : const Color(
+                                                                          0xFF111B21,
+                                                                        ),
+                                                                ),
+                                                              ),
+                                                              if (_formatFileSize(
+                                                                m.fileSize,
+                                                              ).isNotEmpty)
+                                                                Text(
+                                                                  _formatFileSize(
+                                                                    m.fileSize,
+                                                                  ),
+                                                                  style: TextStyle(
+                                                                    fontSize:
+                                                                        11,
+                                                                    color:
+                                                                        isDark
+                                                                        ? Colors
+                                                                              .white60
+                                                                        : const Color(
+                                                                            0xFF667781,
+                                                                          ),
+                                                                  ),
+                                                                ),
+                                                            ],
+                                                          ),
+                                                        ),
+                                                        const SizedBox(
+                                                          width: 6,
+                                                        ),
+                                                        Icon(
+                                                          Icons
+                                                              .download_rounded,
+                                                          size: 18,
+                                                          color: isDark
+                                                              ? Colors.white70
+                                                              : const Color(
+                                                                  0xFF54656F,
+                                                                ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                )
                                               else
                                                 Text(
                                                   m.text,
@@ -1827,7 +2296,8 @@ class _ChatScreenState extends State<ChatScreen> {
                                                   ),
                                                 ),
                                               if (timeStr.isNotEmpty ||
-                                                  isStarred) ...[
+                                                  isStarred ||
+                                                  (isMine && !m.isDeleted)) ...[
                                                 const SizedBox(height: 2),
                                                 Row(
                                                   mainAxisSize:
@@ -1855,6 +2325,39 @@ class _ChatScreenState extends State<ChatScreen> {
                                                                 ),
                                                         ),
                                                       ),
+                                                    if (isMine &&
+                                                        !m.isDeleted) ...[
+                                                      const SizedBox(width: 3),
+                                                      Icon(
+                                                        m.id.startsWith(
+                                                              'local_',
+                                                            )
+                                                            ? Icons
+                                                                  .schedule_rounded
+                                                            : Icons
+                                                                  .done_all_rounded,
+                                                        size: 13.5,
+                                                        color:
+                                                            (!m.id.startsWith(
+                                                                  'local_',
+                                                                ) &&
+                                                                _peerLastReadAt !=
+                                                                    null &&
+                                                                m.createdAt !=
+                                                                    null &&
+                                                                !m.createdAt!
+                                                                    .isAfter(
+                                                                      _peerLastReadAt!,
+                                                                    ))
+                                                            ? _waEmerald
+                                                            : (isDark
+                                                                  ? Colors
+                                                                        .white54
+                                                                  : const Color(
+                                                                      0xFF667781,
+                                                                    )),
+                                                      ),
+                                                    ],
                                                   ],
                                                 ),
                                               ],
@@ -1920,6 +2423,14 @@ class _ChatScreenState extends State<ChatScreen> {
                     },
                   ),
           ),
+          if (_peerTyping)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 2, 14, 4),
+                child: _TypingIndicatorBubble(isDark: isDark),
+              ),
+            ),
           SafeArea(
             top: false,
             child: Column(
@@ -2098,9 +2609,8 @@ class _ChatScreenState extends State<ChatScreen> {
                                     ),
                                     if (!_hasText)
                                       IconButton(
-                                        onPressed: () => _showFeatureNotice(
-                                          'Camera photo sharing will be connected next.',
-                                          'ক্যামেরা থেকে ছবি পাঠানো শীঘ্রই যুক্ত হবে।',
+                                        onPressed: () => _pickAndSendImage(
+                                          ImageSource.camera,
                                         ),
                                         icon: Icon(
                                           Icons.camera_alt_outlined,
@@ -2214,6 +2724,93 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _TypingIndicatorBubble extends StatefulWidget {
+  const _TypingIndicatorBubble({required this.isDark});
+
+  final bool isDark;
+
+  @override
+  State<_TypingIndicatorBubble> createState() => _TypingIndicatorBubbleState();
+}
+
+class _TypingIndicatorBubbleState extends State<_TypingIndicatorBubble>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1100),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bubbleColor = widget.isDark ? const Color(0xFF202C33) : Colors.white;
+    final dotColor = widget.isDark
+        ? const Color(0xFF8696A0)
+        : const Color(0xFF667781);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: bubbleColor,
+        borderRadius: const BorderRadius.only(
+          topLeft: Radius.circular(4),
+          topRight: Radius.circular(14),
+          bottomLeft: Radius.circular(14),
+          bottomRight: Radius.circular(14),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: widget.isDark ? 0.25 : 0.06),
+            blurRadius: 3,
+            offset: const Offset(0, 1),
+          ),
+        ],
+      ),
+      child: AnimatedBuilder(
+        animation: _ctrl,
+        builder: (context, _) {
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            children: List.generate(3, (i) {
+              final phase = (_ctrl.value - (i * 0.18)) % 1.0;
+              final bounce = phase < 0.45
+                  ? math.sin((phase / 0.45) * math.pi)
+                  : 0.0;
+              return Padding(
+                padding: EdgeInsets.only(right: i == 2 ? 0 : 4.5),
+                child: Transform.translate(
+                  offset: Offset(0, -4.0 * bounce),
+                  child: Opacity(
+                    opacity: 0.45 + (0.55 * bounce),
+                    child: Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: dotColor,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }),
+          );
+        },
       ),
     );
   }

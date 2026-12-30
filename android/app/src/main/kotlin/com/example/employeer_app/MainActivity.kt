@@ -10,6 +10,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.Ringtone
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -30,13 +32,52 @@ import java.net.URL
 
 class MainActivity : FlutterActivity() {
     private val channelName = "com.example.employeer_app/updater"
+    private val ringtoneChannelName = "com.example.employeer_app/ringtone"
     private lateinit var methodChannel: MethodChannel
+    private var activeRingtone: Ringtone? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private var pendingImageResult: MethodChannel.Result? = null
     private val pickImageRequestCode = 2048
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, ringtoneChannelName)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "startDefaultRingtone" -> {
+                        try {
+                            activeRingtone?.stop()
+                            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+                                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                            val rt = RingtoneManager.getRingtone(applicationContext, uri)
+                            if (rt != null) {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                                    rt.isLooping = true
+                                }
+                                rt.play()
+                                activeRingtone = rt
+                                result.success(true)
+                            } else {
+                                result.success(false)
+                            }
+                        } catch (e: Exception) {
+                            result.success(false)
+                        }
+                    }
+
+                    "stopDefaultRingtone" -> {
+                        try {
+                            activeRingtone?.stop()
+                            activeRingtone = null
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.success(false)
+                        }
+                    }
+
+                    else -> result.notImplemented()
+                }
+            }
         methodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
         methodChannel.setMethodCallHandler { call, result ->
             when (call.method) {

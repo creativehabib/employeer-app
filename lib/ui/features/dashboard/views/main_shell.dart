@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:employeer_app/data/repositories/employee_repository.dart';
 import 'package:employeer_app/data/services/app_update_service.dart';
 import 'package:employeer_app/data/services/call_service.dart';
+import 'package:employeer_app/data/services/push_notification_service.dart';
 import 'package:employeer_app/data/services/ringtone_service.dart';
 import 'package:employeer_app/domain/models/call_session.dart';
 import 'package:employeer_app/domain/models/employee_profile.dart';
@@ -67,13 +68,56 @@ class _MainShellState extends State<MainShell> {
     _incomingCallSub = CallService.watchIncomingCall(
       widget.profile.id,
     ).listen(_handleIncomingCall);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    PushNotificationService.syncTokenForUser(widget.profile.id);
+    PushNotificationService.onCallAccepted = _handleCallkitAccepted;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
-      PrivacyGuaranteeDialog.showIfNeeded(
+      await PrivacyGuaranteeDialog.showIfNeeded(
         context,
         languageController: widget.languageController,
       );
+      if (!mounted) return;
+      await PushNotificationService.requestBackgroundCallPermissionsOnce();
+      await PushNotificationService.syncTokenForUser(widget.profile.id);
     });
+  }
+
+  Future<void> _handleCallkitAccepted(Map<String, dynamic> data) async {
+    if (!mounted) return;
+    final callId = (data['callId'] ?? '').toString();
+    if (callId.isEmpty) return;
+    try {
+      final session = await CallService.getCallById(callId);
+      if (!mounted || session == null || session.status != CallStatus.ringing) {
+        return;
+      }
+      RingtoneService.stop();
+      if (_incomingDialogOpen && Navigator.of(context).canPop()) {
+        _incomingDialogOpen = false;
+        Navigator.of(context).pop();
+      }
+      _activeIncomingCallId = session.callId;
+      final me = _employeeVm.profile;
+      final controller = CallController(
+        myUid: me.id,
+        myName: me.fullName,
+        myPhoto: me.photoBase64,
+        peerUid: session.callerId,
+        peerName: session.callerName,
+        peerPhoto: session.callerPhoto,
+        isVideo: session.isVideo,
+        incomingSession: session,
+      );
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          fullscreenDialog: true,
+          builder: (_) => CallScreen(
+            controller: controller,
+            languageController: widget.languageController,
+          ),
+        ),
+      );
+    } catch (_) {}
   }
 
   void _handleIncomingCall(CallSession? session) {
@@ -187,6 +231,7 @@ class _MainShellState extends State<MainShell> {
 
   @override
   void dispose() {
+    PushNotificationService.onCallAccepted = null;
     _incomingCallSub?.cancel();
     _employeeVm
       ..removeListener(_handleAppUpdateSignal)

@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:employeer_app/data/services/push_notification_service.dart';
 import 'package:employeer_app/domain/models/chat_message.dart';
 
 class ChatService {
@@ -173,6 +175,10 @@ class ChatService {
           messageType: (map['messageType'] as String?) ?? 'text',
           audioBase64: map['audioBase64'] as String?,
           audioDurationSec: (map['audioDurationSec'] as num?)?.toInt(),
+          mediaBase64: map['mediaBase64'] as String?,
+          fileName: map['fileName'] as String?,
+          fileSize: (map['fileSize'] as num?)?.toInt(),
+          mimeType: map['mimeType'] as String?,
         );
       }).toList();
     } catch (_) {
@@ -205,6 +211,10 @@ class ChatService {
               if (m.audioBase64 != null) 'audioBase64': m.audioBase64,
               if (m.audioDurationSec != null)
                 'audioDurationSec': m.audioDurationSec,
+              if (m.mediaBase64 != null) 'mediaBase64': m.mediaBase64,
+              if (m.fileName != null) 'fileName': m.fileName,
+              if (m.fileSize != null) 'fileSize': m.fileSize,
+              if (m.mimeType != null) 'mimeType': m.mimeType,
             },
           )
           .toList();
@@ -329,6 +339,63 @@ class ChatService {
     }, SetOptions(merge: true));
     batch.set(msgDoc, msgPayload);
     await batch.commit();
+    unawaited(
+      PushNotificationService.dispatchPush({
+        'type': 'chat_message',
+        'targetUid': peerUid,
+        'chatId': chatId,
+        'senderName': myName,
+        'preview': clean.length > 140 ? '${clean.substring(0, 140)}…' : clean,
+      }),
+    );
+  }
+
+  /// Watches a single chat thread doc (used for live peer read-receipt ticks).
+  static Stream<ChatThread?> watchThread(String chatId) {
+    final ref = _chatsRef();
+    if (ref == null || chatId.trim().isEmpty) {
+      return Stream.value(null);
+    }
+    return ref
+        .doc(chatId)
+        .snapshots()
+        .map((doc) {
+          final data = doc.data();
+          if (!doc.exists || data == null) return null;
+          return ChatThread.fromMap(doc.id, data);
+        })
+        .handleError((_) {});
+  }
+
+  /// Updates Firestore `lastReadBy.<myUid>` so the sender sees green ticks.
+  static Future<void> markChatReadRemote({
+    required String chatId,
+    required String myUid,
+  }) async {
+    final ref = _chatsRef();
+    if (ref == null || chatId.trim().isEmpty || myUid.trim().isEmpty) return;
+    try {
+      await ref.doc(chatId).update({
+        'lastReadBy.$myUid': FieldValue.serverTimestamp(),
+      });
+    } catch (_) {
+      // Ignore if thread does not exist yet or rules not published.
+    }
+  }
+
+  /// Updates Firestore `typingBy.<myUid>` for live WhatsApp-style "typing...".
+  static Future<void> setTyping({
+    required String chatId,
+    required String myUid,
+    required bool isTyping,
+  }) async {
+    final ref = _chatsRef();
+    if (ref == null || chatId.trim().isEmpty || myUid.trim().isEmpty) return;
+    try {
+      await ref.doc(chatId).update({'typingBy.$myUid': isTyping});
+    } catch (_) {
+      // Ignore if thread does not exist yet or rules not published.
+    }
   }
 
   /// Sends a short voice message (AAC/M4A base64 encoded for free Spark tier).
@@ -342,6 +409,7 @@ class ChatService {
     required String audioBase64,
     required int durationSec,
     ChatMessage? replyTo,
+    bool isForwarded = false,
   }) async {
     final ref = _chatsRef();
     if (ref == null) {
@@ -365,6 +433,7 @@ class ChatService {
       'audioBase64': audioBase64,
       'audioDurationSec': durationSec.clamp(0, 120),
       'createdAt': FieldValue.serverTimestamp(),
+      if (isForwarded) 'isForwarded': true,
       if (replyTo != null && !replyTo.isDeleted) ...{
         'replyToId': replyTo.id,
         'replyToSender': replyTo.senderName,
@@ -385,6 +454,164 @@ class ChatService {
     }, SetOptions(merge: true));
     batch.set(msgDoc, msgPayload);
     await batch.commit();
+    unawaited(
+      PushNotificationService.dispatchPush({
+        'type': 'chat_message',
+        'targetUid': peerUid,
+        'chatId': chatId,
+        'senderName': myName,
+        'preview': '🎤 Voice message',
+      }),
+    );
+  }
+
+  /// Sends a compressed JPEG image (base64 encoded for free Spark tier).
+  static Future<void> sendImageMessage({
+    required String myUid,
+    required String myName,
+    String? myPhoto,
+    required String peerUid,
+    required String peerName,
+    String? peerPhoto,
+    required String mediaBase64,
+    required String fileName,
+    required int fileSize,
+    String mimeType = 'image/jpeg',
+    String caption = '',
+    ChatMessage? replyTo,
+    bool isForwarded = false,
+  }) async {
+    final ref = _chatsRef();
+    if (ref == null) {
+      throw StateError('Cloud service is not initialized.');
+    }
+    if (mediaBase64.length > 690000) {
+      throw StateError(
+        'Image is too large for free tier. Please pick a smaller photo.',
+      );
+    }
+    final chatId = ChatThread.chatIdFor(myUid, peerUid);
+    final participants = [myUid, peerUid]..sort();
+    final preview = caption.trim().isNotEmpty ? caption.trim() : 'Photo';
+
+    final threadDoc = ref.doc(chatId);
+    final msgDoc = threadDoc.collection('messages').doc();
+
+    final msgPayload = <String, dynamic>{
+      'senderId': myUid,
+      'senderName': myName,
+      'text': preview,
+      'messageType': 'image',
+      'mediaBase64': mediaBase64,
+      'fileName': fileName.length > 200 ? fileName.substring(0, 200) : fileName,
+      'fileSize': fileSize,
+      'mimeType': mimeType,
+      'createdAt': FieldValue.serverTimestamp(),
+      if (isForwarded) 'isForwarded': true,
+      if (replyTo != null && !replyTo.isDeleted) ...{
+        'replyToId': replyTo.id,
+        'replyToSender': replyTo.senderName,
+        'replyToText': replyTo.text.length > 300
+            ? '${replyTo.text.substring(0, 300)}…'
+            : replyTo.text,
+      },
+    };
+
+    final batch = FirebaseFirestore.instance.batch();
+    batch.set(threadDoc, {
+      'participants': participants,
+      'participantNames': {myUid: myName, peerUid: peerName},
+      'participantPhotos': {myUid: myPhoto ?? '', peerUid: peerPhoto ?? ''},
+      'lastMessage': '📷 $preview',
+      'lastSenderId': myUid,
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+    batch.set(msgDoc, msgPayload);
+    await batch.commit();
+    unawaited(
+      PushNotificationService.dispatchPush({
+        'type': 'chat_message',
+        'targetUid': peerUid,
+        'chatId': chatId,
+        'senderName': myName,
+        'preview': '📷 $preview',
+      }),
+    );
+  }
+
+  /// Sends a small document/file (base64 encoded for free Spark tier).
+  static Future<void> sendFileMessage({
+    required String myUid,
+    required String myName,
+    String? myPhoto,
+    required String peerUid,
+    required String peerName,
+    String? peerPhoto,
+    required String mediaBase64,
+    required String fileName,
+    required int fileSize,
+    String mimeType = 'application/octet-stream',
+    ChatMessage? replyTo,
+    bool isForwarded = false,
+  }) async {
+    final ref = _chatsRef();
+    if (ref == null) {
+      throw StateError('Cloud service is not initialized.');
+    }
+    if (mediaBase64.length > 690000) {
+      throw StateError(
+        'File is too large (max ~500 KB on free tier). Please compress it.',
+      );
+    }
+    final chatId = ChatThread.chatIdFor(myUid, peerUid);
+    final participants = [myUid, peerUid]..sort();
+    final safeName = fileName.length > 200
+        ? fileName.substring(0, 200)
+        : fileName;
+
+    final threadDoc = ref.doc(chatId);
+    final msgDoc = threadDoc.collection('messages').doc();
+
+    final msgPayload = <String, dynamic>{
+      'senderId': myUid,
+      'senderName': myName,
+      'text': safeName,
+      'messageType': 'file',
+      'mediaBase64': mediaBase64,
+      'fileName': safeName,
+      'fileSize': fileSize,
+      'mimeType': mimeType,
+      'createdAt': FieldValue.serverTimestamp(),
+      if (isForwarded) 'isForwarded': true,
+      if (replyTo != null && !replyTo.isDeleted) ...{
+        'replyToId': replyTo.id,
+        'replyToSender': replyTo.senderName,
+        'replyToText': replyTo.text.length > 300
+            ? '${replyTo.text.substring(0, 300)}…'
+            : replyTo.text,
+      },
+    };
+
+    final batch = FirebaseFirestore.instance.batch();
+    batch.set(threadDoc, {
+      'participants': participants,
+      'participantNames': {myUid: myName, peerUid: peerName},
+      'participantPhotos': {myUid: myPhoto ?? '', peerUid: peerPhoto ?? ''},
+      'lastMessage': '📄 $safeName',
+      'lastSenderId': myUid,
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+    batch.set(msgDoc, msgPayload);
+    await batch.commit();
+    unawaited(
+      PushNotificationService.dispatchPush({
+        'type': 'chat_message',
+        'targetUid': peerUid,
+        'chatId': chatId,
+        'senderName': myName,
+        'preview': '📄 $safeName',
+      }),
+    );
   }
 
   /// Soft-deletes a message for both participants ("Delete for everyone").
@@ -402,6 +629,10 @@ class ChatService {
       'replyToText': null,
       'audioBase64': null,
       'audioDurationSec': null,
+      'mediaBase64': null,
+      'fileName': null,
+      'fileSize': null,
+      'mimeType': null,
     });
   }
 }

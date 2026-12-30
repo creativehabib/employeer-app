@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:employeer_app/data/repositories/employee_repository.dart';
 import 'package:employeer_app/data/services/app_update_service.dart';
 import 'package:employeer_app/data/services/local_storage_service.dart';
+import 'package:employeer_app/data/services/push_notification_service.dart';
 import 'package:employeer_app/ui/core/app_strings.dart';
 import 'package:employeer_app/ui/core/app_theme.dart';
 import 'package:employeer_app/ui/features/auth/view_models/auth_view_model.dart';
@@ -16,6 +17,9 @@ Future<void> main() async {
   await AppUpdateService.initInstalledVersion();
   final localStorage = await LocalStorageService.create();
   final firebaseReady = await EmployeeRepository.tryInitFirebase();
+  if (firebaseReady) {
+    await PushNotificationService.initialize();
+  }
   final repository = EmployeeRepository(
     localStorage: localStorage,
     firebaseReady: firebaseReady,

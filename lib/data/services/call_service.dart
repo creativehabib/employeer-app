@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import 'package:employeer_app/data/services/push_notification_service.dart';
 import 'package:employeer_app/domain/models/call_session.dart';
 
 class CallService {
@@ -153,6 +154,16 @@ class CallService {
       'createdAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
     });
+    unawaited(
+      PushNotificationService.dispatchPush({
+        'type': 'incoming_call',
+        'targetUid': calleeId,
+        'callId': doc.id,
+        'callerName': callerName,
+        'callerPhoto': callerPhoto ?? '',
+        'isVideo': isVideo,
+      }),
+    );
     return doc.id;
   }
 
@@ -167,6 +178,19 @@ class CallService {
       'answer': {'sdp': answer.sdp ?? '', 'type': answer.type ?? 'answer'},
       'updatedAt': FieldValue.serverTimestamp(),
     });
+  }
+
+  static Future<CallSession?> getCallById(String callId) async {
+    final ref = _callsRef();
+    if (ref == null || callId.isEmpty) return null;
+    try {
+      final doc = await ref.doc(callId).get();
+      final data = doc.data();
+      if (!doc.exists || data == null) return null;
+      return CallSession.fromMap(doc.id, data);
+    } catch (_) {
+      return null;
+    }
   }
 
   static Future<void> updateStatus(String callId, CallStatus status) async {
