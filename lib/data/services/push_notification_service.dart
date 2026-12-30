@@ -61,6 +61,8 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
               .toString(),
       body: (data['body'] ?? message.notification?.body ?? '').toString(),
       chatId: (data['chatId'] ?? '').toString(),
+      senderId: (data['senderId'] ?? '').toString(),
+      senderName: (data['senderName'] ?? '').toString(),
     );
   }
 }
@@ -72,15 +74,20 @@ class PushNotificationService {
   static bool _localInitialized = false;
   static StreamSubscription<String>? _tokenRefreshSub;
   static StreamSubscription<RemoteMessage>? _foregroundSub;
+  static StreamSubscription<RemoteMessage>? _openedAppSub;
   static StreamSubscription<CallEvent?>? _callkitSub;
   static String? _boundUid;
   static void Function(Map<String, dynamic> data)? _onCallAccepted;
+  static Map<String, dynamic>? _pendingAcceptedCall;
+  static void Function(Map<String, dynamic> data)? _onChatNotificationTapped;
+  static Map<String, dynamic>? _pendingChatOpen;
   static String? _cachedWorkerUrl;
   static DateTime? _workerUrlFetchedAt;
-  static const String _permPromptedKey = 'call_push_perms_prompted_v1';
+  static const String _permPromptedKey = 'call_push_perms_prompted_v2';
 
-  /// Prompts users once for notification and background battery permissions
-  /// so closed-app calls and chat messages arrive reliably on Android.
+  /// Prompts users once for notification, background battery, full-screen
+  /// incoming call intent (Android 14+), and display-over-other-apps
+  /// permissions so closed-app calls pop up over any screen like WhatsApp.
   static Future<void> requestBackgroundCallPermissionsOnce() async {
     if (kIsWeb) return;
     try {
@@ -93,16 +100,55 @@ class PushNotificationService {
       }
 
       if (!alreadyPrompted) {
+        await prefs.setBool(_permPromptedKey, true);
+
         final batteryStatus =
             await Permission.ignoreBatteryOptimizations.status;
         if (!batteryStatus.isGranted) {
           await Permission.ignoreBatteryOptimizations.request();
         }
-        await prefs.setBool(_permPromptedKey, true);
+
+        try {
+          final canFull = await FlutterCallkitIncoming.canUseFullScreenIntent();
+          if (!canFull) {
+            await FlutterCallkitIncoming.requestFullIntentPermission();
+          }
+        } catch (_) {}
+
+        try {
+          final overlayStatus = await Permission.systemAlertWindow.status;
+          if (!overlayStatus.isGranted) {
+            await Permission.systemAlertWindow.request();
+          }
+        } catch (_) {}
       }
     } catch (_) {
       // Never block UI startup if a device OEM restricts these intents.
     }
+  }
+
+  /// Checks if the user tapped "Accept" on a full-screen CallKit call while
+  /// the app was killed/closed and returns its call metadata once.
+  static Future<Map<String, dynamic>?> consumePendingAcceptedCall() async {
+    if (_pendingAcceptedCall != null) {
+      final data = _pendingAcceptedCall;
+      _pendingAcceptedCall = null;
+      return data;
+    }
+    if (kIsWeb) return null;
+    try {
+      final calls = await FlutterCallkitIncoming.activeCalls();
+      for (final call in calls) {
+        if (call.isAccepted) {
+          final extra = call.extra ?? <String, dynamic>{};
+          final callId = (extra['callId'] ?? call.id).toString();
+          if (callId.isNotEmpty) {
+            return {...extra, 'callId': callId};
+          }
+        }
+      }
+    } catch (_) {}
+    return null;
   }
 
   /// Sets a callback invoked when the user accepts an incoming call from
@@ -111,12 +157,60 @@ class PushNotificationService {
     _onCallAccepted = cb;
   }
 
+  /// Sets a callback invoked when the user taps a chat message notification.
+  static set onChatNotificationTapped(
+    void Function(Map<String, dynamic> data)? cb,
+  ) {
+    _onChatNotificationTapped = cb;
+  }
+
+  /// Returns and clears a pending chat notification tap that launched the app
+  /// from a closed/terminated state.
+  static Future<Map<String, dynamic>?> consumePendingChatOpen() async {
+    if (_pendingChatOpen != null) {
+      final data = _pendingChatOpen;
+      _pendingChatOpen = null;
+      return data;
+    }
+    if (kIsWeb) return null;
+    try {
+      final initialMsg = await FirebaseMessaging.instance.getInitialMessage();
+      if (initialMsg != null && initialMsg.data['type'] == 'chat_message') {
+        return Map<String, dynamic>.from(initialMsg.data);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  static void _dispatchChatOpen(Map<String, dynamic> data) {
+    final senderId = (data['senderId'] ?? '').toString();
+    if (senderId.isEmpty) return;
+    final cb = _onChatNotificationTapped;
+    if (cb != null) {
+      cb(data);
+    } else {
+      _pendingChatOpen = data;
+    }
+  }
+
   static Future<void> ensureLocalNotificationsInitialized() async {
     if (_localInitialized || kIsWeb) return;
     const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
     const initSettings = InitializationSettings(android: androidInit);
     try {
-      await _localNotifications.initialize(settings: initSettings);
+      await _localNotifications.initialize(
+        settings: initSettings,
+        onDidReceiveNotificationResponse: (response) {
+          final raw = response.payload;
+          if (raw == null || raw.isEmpty) return;
+          try {
+            final decoded = jsonDecode(raw);
+            if (decoded is Map) {
+              _dispatchChatOpen(Map<String, dynamic>.from(decoded));
+            }
+          } catch (_) {}
+        },
+      );
       final androidPlugin = _localNotifications
           .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin
@@ -162,7 +256,17 @@ class PushNotificationService {
                     .toString(),
             body: (data['body'] ?? message.notification?.body ?? '').toString(),
             chatId: (data['chatId'] ?? '').toString(),
+            senderId: (data['senderId'] ?? '').toString(),
+            senderName: (data['senderName'] ?? '').toString(),
           );
+        }
+      });
+
+      _openedAppSub?.cancel();
+      _openedAppSub = FirebaseMessaging.onMessageOpenedApp.listen((message) {
+        final data = message.data;
+        if ((data['type'] ?? '').toString() == 'chat_message') {
+          _dispatchChatOpen(Map<String, dynamic>.from(data));
         }
       });
 
@@ -174,7 +278,13 @@ class PushNotificationService {
             final extra = callKitParams.extra ?? <String, dynamic>{};
             final callId = (extra['callId'] ?? callKitParams.id).toString();
             if (callId.isNotEmpty) {
-              _onCallAccepted?.call({...extra, 'callId': callId});
+              final payload = {...extra, 'callId': callId};
+              final cb = _onCallAccepted;
+              if (cb != null) {
+                cb(payload);
+              } else {
+                _pendingAcceptedCall = payload;
+              }
             }
           case CallEventActionCallDecline(:final callKitParams):
             final extra = callKitParams.extra ?? <String, dynamic>{};
@@ -249,12 +359,20 @@ class PushNotificationService {
     required String title,
     required String body,
     String chatId = '',
+    String senderId = '',
+    String senderName = '',
   }) async {
     if (kIsWeb || body.trim().isEmpty) return;
     try {
       final id = chatId.isNotEmpty
           ? chatId.hashCode & 0x7FFFFFFF
           : DateTime.now().millisecondsSinceEpoch & 0x7FFFFFFF;
+      final payload = jsonEncode({
+        'type': 'chat_message',
+        'chatId': chatId,
+        'senderId': senderId,
+        'senderName': senderName.isNotEmpty ? senderName : title,
+      });
       await _localNotifications.show(
         id: id,
         title: title,
@@ -270,7 +388,7 @@ class PushNotificationService {
             enableVibration: true,
           ),
         ),
-        payload: chatId,
+        payload: payload,
       );
     } catch (_) {}
   }

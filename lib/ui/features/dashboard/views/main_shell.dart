@@ -1,12 +1,15 @@
 import 'dart:async';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 import 'package:employeer_app/data/repositories/employee_repository.dart';
 import 'package:employeer_app/data/services/app_update_service.dart';
 import 'package:employeer_app/data/services/call_service.dart';
 import 'package:employeer_app/data/services/push_notification_service.dart';
 import 'package:employeer_app/data/services/ringtone_service.dart';
 import 'package:employeer_app/domain/models/call_session.dart';
+import 'package:employeer_app/domain/models/community_profile.dart';
 import 'package:employeer_app/domain/models/employee_profile.dart';
 import 'package:employeer_app/ui/core/app_strings.dart';
 import 'package:employeer_app/ui/core/app_theme.dart';
@@ -18,6 +21,7 @@ import 'package:employeer_app/ui/features/auth/views/profile_setup_screen.dart';
 import 'package:employeer_app/ui/features/auth/widgets/privacy_guarantee_dialog.dart';
 import 'package:employeer_app/ui/features/community/view_models/call_controller.dart';
 import 'package:employeer_app/ui/features/community/views/call_screen.dart';
+import 'package:employeer_app/ui/features/community/views/chat_screen.dart';
 import 'package:employeer_app/ui/features/community/widgets/incoming_call_dialog.dart';
 import 'package:employeer_app/ui/features/dashboard/view_models/employee_view_model.dart';
 import 'package:employeer_app/ui/features/dashboard/views/dashboard_screen.dart';
@@ -70,8 +74,21 @@ class _MainShellState extends State<MainShell> {
     ).listen(_handleIncomingCall);
     PushNotificationService.syncTokenForUser(widget.profile.id);
     PushNotificationService.onCallAccepted = _handleCallkitAccepted;
+    PushNotificationService.onChatNotificationTapped = _handleChatNotifTap;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
+      final pendingCall =
+          await PushNotificationService.consumePendingAcceptedCall();
+      if (pendingCall != null && mounted) {
+        await _handleCallkitAccepted(pendingCall);
+        return;
+      }
+      final pendingChat =
+          await PushNotificationService.consumePendingChatOpen();
+      if (pendingChat != null && mounted) {
+        await _handleChatNotifTap(pendingChat);
+        return;
+      }
       await PrivacyGuaranteeDialog.showIfNeeded(
         context,
         languageController: widget.languageController,
@@ -80,6 +97,42 @@ class _MainShellState extends State<MainShell> {
       await PushNotificationService.requestBackgroundCallPermissionsOnce();
       await PushNotificationService.syncTokenForUser(widget.profile.id);
     });
+  }
+
+  Future<void> _handleChatNotifTap(Map<String, dynamic> data) async {
+    if (!mounted) return;
+    final senderId = (data['senderId'] ?? '').toString().trim();
+    if (senderId.isEmpty) return;
+    final senderName = (data['senderName'] ?? 'Colleague').toString();
+
+    CommunityProfile peer = CommunityProfile(
+      uid: senderId,
+      fullName: senderName,
+      designation: '',
+      organizationName: '',
+      organizationType: _employeeVm.profile.organizationType,
+    );
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('public_profiles')
+          .doc(senderId)
+          .get();
+      final raw = doc.data();
+      if (doc.exists && raw != null) {
+        peer = CommunityProfile.fromMap(raw);
+      }
+    } catch (_) {}
+
+    if (!mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ChatScreen(
+          myProfile: _employeeVm.profile,
+          peer: peer,
+          languageController: widget.languageController,
+        ),
+      ),
+    );
   }
 
   Future<void> _handleCallkitAccepted(Map<String, dynamic> data) async {
@@ -92,6 +145,10 @@ class _MainShellState extends State<MainShell> {
         return;
       }
       RingtoneService.stop();
+      try {
+        await FlutterCallkitIncoming.endCall(callId);
+      } catch (_) {}
+      if (!mounted) return;
       if (_incomingDialogOpen && Navigator.of(context).canPop()) {
         _incomingDialogOpen = false;
         Navigator.of(context).pop();
@@ -232,6 +289,7 @@ class _MainShellState extends State<MainShell> {
   @override
   void dispose() {
     PushNotificationService.onCallAccepted = null;
+    PushNotificationService.onChatNotificationTapped = null;
     _incomingCallSub?.cancel();
     _employeeVm
       ..removeListener(_handleAppUpdateSignal)

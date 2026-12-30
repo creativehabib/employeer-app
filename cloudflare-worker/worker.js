@@ -83,18 +83,86 @@ async function getGoogleAccessToken(sa) {
   return cachedAccessToken;
 }
 
-async function verifyFirebaseIdToken(idToken, webApiKey) {
+let cachedJwks = null;
+let cachedJwksExpiry = 0;
+
+function base64UrlDecodeToBytes(str) {
+  const padded = str.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(str.length / 4) * 4, "=");
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+async function getFirebasePublicJwks() {
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (cachedJwks && nowSec < cachedJwksExpiry) {
+    return cachedJwks;
+  }
   const res = await fetch(
-    `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(webApiKey)}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ idToken }),
-    }
+    "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"
   );
-  if (!res.ok) return null;
+  if (!res.ok) {
+    throw new Error(`Failed to load Firebase JWKs: ${res.status}`);
+  }
   const data = await res.json();
-  return data.users?.[0]?.localId || null;
+  cachedJwks = data.keys || [];
+  cachedJwksExpiry = nowSec + 3600;
+  return cachedJwks;
+}
+
+async function verifyFirebaseIdToken(idToken, projectId) {
+  try {
+    const parts = idToken.split(".");
+    if (parts.length !== 3) return null;
+    const header = JSON.parse(new TextDecoder().decode(base64UrlDecodeToBytes(parts[0])));
+    const payload = JSON.parse(new TextDecoder().decode(base64UrlDecodeToBytes(parts[1])));
+    const nowSec = Math.floor(Date.now() / 1000);
+
+    if (payload.aud !== projectId) {
+      console.log("AUTH_BAD_AUD", payload.aud, "expected", projectId);
+      return null;
+    }
+    if (payload.iss !== `https://securetoken.google.com/${projectId}`) {
+      console.log("AUTH_BAD_ISS", payload.iss);
+      return null;
+    }
+    if (!payload.exp || payload.exp < nowSec) {
+      console.log("AUTH_EXPIRED");
+      return null;
+    }
+
+    const jwks = await getFirebasePublicJwks();
+    const jwk = jwks.find((k) => k.kid === header.kid);
+    if (!jwk) {
+      console.log("AUTH_KID_NOT_FOUND", header.kid);
+      return null;
+    }
+
+    const key = await crypto.subtle.importKey(
+      "jwk",
+      jwk,
+      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+      false,
+      ["verify"]
+    );
+    const valid = await crypto.subtle.verify(
+      "RSASSA-PKCS1-v1_5",
+      key,
+      base64UrlDecodeToBytes(parts[2]),
+      new TextEncoder().encode(`${parts[0]}.${parts[1]}`)
+    );
+    if (!valid) {
+      console.log("AUTH_BAD_SIG");
+      return null;
+    }
+    return payload.user_id || payload.sub || null;
+  } catch (err) {
+    console.log("AUTH_VERIFY_ERR", String(err?.message || err));
+    return null;
+  }
 }
 
 async function getUserTokens(projectId, accessToken, targetUid) {
@@ -118,6 +186,9 @@ async function sendFcm(projectId, accessToken, token, messageBody) {
     },
     body: JSON.stringify({ message: { token, ...messageBody } }),
   });
+  if (!res.ok) {
+    console.log("FCM_ERROR", res.status, await res.text());
+  }
   return { ok: res.ok, status: res.status };
 }
 
@@ -152,11 +223,14 @@ export default {
         return jsonResponse({ error: "Missing Authorization Bearer token" }, 401);
       }
 
-      if (!env.GOOGLE_SERVICE_ACCOUNT_JSON || !env.FIREBASE_WEB_API_KEY) {
+      if (!env.GOOGLE_SERVICE_ACCOUNT_JSON) {
         return jsonResponse({ error: "Worker secrets are not configured" }, 500);
       }
 
-      const senderUid = await verifyFirebaseIdToken(idToken, env.FIREBASE_WEB_API_KEY);
+      const sa = JSON.parse(env.GOOGLE_SERVICE_ACCOUNT_JSON);
+      const projectId = sa.project_id;
+
+      const senderUid = await verifyFirebaseIdToken(idToken, projectId);
       if (!senderUid) {
         return jsonResponse({ error: "Invalid Firebase ID token" }, 401);
       }
@@ -168,14 +242,20 @@ export default {
         return jsonResponse({ error: "Missing targetUid or type" }, 400);
       }
 
-      const sa = JSON.parse(env.GOOGLE_SERVICE_ACCOUNT_JSON);
-      const projectId = sa.project_id;
       const accessToken = await getGoogleAccessToken(sa);
       const tokens = await getUserTokens(projectId, accessToken, targetUid);
 
       if (tokens.length === 0) {
+        console.log("PUSH_NO_TOKENS", { type, targetUid });
         return jsonResponse({ ok: true, sent: 0, reason: "no_tokens" });
       }
+
+      const rawPhoto = String(body.callerPhoto || "");
+      const safePhoto =
+        (rawPhoto.startsWith("https://") || rawPhoto.startsWith("http://")) &&
+        rawPhoto.length <= 500
+          ? rawPhoto
+          : "";
 
       let messageBody;
       if (type === "incoming_call") {
@@ -184,8 +264,8 @@ export default {
             type: "incoming_call",
             callId: String(body.callId || ""),
             callerId: senderUid,
-            callerName: String(body.callerName || "Colleague"),
-            callerPhoto: String(body.callerPhoto || ""),
+            callerName: String(body.callerName || "Colleague").slice(0, 80),
+            callerPhoto: safePhoto,
             calleeId: targetUid,
             isVideo: body.isVideo ? "true" : "false",
           },

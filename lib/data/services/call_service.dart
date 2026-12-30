@@ -154,13 +154,20 @@ class CallService {
       'createdAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
     });
+    final safePushPhoto =
+        (callerPhoto != null &&
+            (callerPhoto.startsWith('https://') ||
+                callerPhoto.startsWith('http://')) &&
+            callerPhoto.length <= 500)
+        ? callerPhoto
+        : '';
     unawaited(
       PushNotificationService.dispatchPush({
         'type': 'incoming_call',
         'targetUid': calleeId,
         'callId': doc.id,
         'callerName': callerName,
-        'callerPhoto': callerPhoto ?? '',
+        'callerPhoto': safePushPhoto,
         'isVideo': isVideo,
       }),
     );
