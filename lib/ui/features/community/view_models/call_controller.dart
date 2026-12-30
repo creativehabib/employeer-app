@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import 'package:employeer_app/data/services/call_service.dart';
+import 'package:employeer_app/data/services/push_notification_service.dart';
 import 'package:employeer_app/data/services/ringtone_service.dart';
 import 'package:employeer_app/domain/models/call_session.dart';
 
@@ -414,6 +415,7 @@ class CallController extends ChangeNotifier {
   Future<void> _endWithStatus(CallStatus nextStatus) async {
     _ringTimeoutTimer?.cancel();
     _durationTimer?.cancel();
+    await PushNotificationService.clearPendingAndActiveCalls(_callId);
     if (!_status.isTerminal) {
       _status = nextStatus;
       if (_callId != null) {
@@ -436,6 +438,11 @@ class CallController extends ChangeNotifier {
     _durationTimer?.cancel();
     _callSub?.cancel();
     _candidatesSub?.cancel();
+    if (!_status.isTerminal && _callId != null) {
+      _status = CallStatus.ended;
+      unawaited(CallService.updateStatus(_callId!, CallStatus.ended));
+      unawaited(PushNotificationService.clearPendingAndActiveCalls(_callId));
+    }
     for (final track in _localStream?.getTracks() ?? const []) {
       track.stop();
     }

@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 import 'package:employeer_app/data/repositories/employee_repository.dart';
 import 'package:employeer_app/data/services/app_update_service.dart';
 import 'package:employeer_app/data/services/call_service.dart';
@@ -161,12 +160,11 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     try {
       final session = await CallService.getCallById(callId);
       if (!mounted || session == null || session.status != CallStatus.ringing) {
+        await PushNotificationService.clearPendingAndActiveCalls(callId);
         return;
       }
       RingtoneService.stop();
-      try {
-        await FlutterCallkitIncoming.endCall(callId);
-      } catch (_) {}
+      await PushNotificationService.clearPendingAndActiveCalls(callId);
       if (!mounted) return;
       if (_incomingDialogOpen && Navigator.of(context).canPop()) {
         _incomingDialogOpen = false;

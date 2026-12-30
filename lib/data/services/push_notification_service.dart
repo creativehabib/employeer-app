@@ -179,6 +179,23 @@ class PushNotificationService {
     return false;
   }
 
+  /// Clears any buffered accepted call and dismisses active CallKit UI so
+  /// closed/ended calls never reappear as "Connected" on next app launch.
+  static Future<void> clearPendingAndActiveCalls([String? callId]) async {
+    _pendingAcceptedCall = null;
+    if (kIsWeb) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_kPendingCallKey);
+    } catch (_) {}
+    try {
+      if (callId != null && callId.isNotEmpty) {
+        await FlutterCallkitIncoming.endCall(callId);
+      }
+      await FlutterCallkitIncoming.endAllCalls();
+    } catch (_) {}
+  }
+
   /// Checks if the user tapped "Accept" on a full-screen CallKit call while
   /// the app was killed/closed and returns its call metadata once.
   static Future<Map<String, dynamic>?> consumePendingAcceptedCall() async {
@@ -200,7 +217,7 @@ class PushNotificationService {
           final acceptedAtMs = (map['acceptedAtMs'] as num?)?.toInt() ?? 0;
           final ageSec =
               (DateTime.now().millisecondsSinceEpoch - acceptedAtMs) ~/ 1000;
-          if (acceptedAtMs == 0 || ageSec <= 90) {
+          if (acceptedAtMs == 0 || ageSec <= 30) {
             return map;
           }
         }

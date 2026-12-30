@@ -108,8 +108,7 @@ class _EmployeerAppState extends State<EmployeerApp> {
   }
 
   Widget _buildHome() {
-    if (!_splashDone ||
-        (_authViewModel.isLoading && !_authViewModel.isAuthenticated)) {
+    if (!_splashDone) {
       return WelcomeSplashScreen(
         key: const ValueKey('welcome_splash'),
         onFinished: () {
@@ -117,6 +116,15 @@ class _EmployeerAppState extends State<EmployeerApp> {
             setState(() => _splashDone = true);
           }
         },
+      );
+    }
+
+    if (_authViewModel.isLoading && !_authViewModel.isAuthenticated) {
+      return const Scaffold(
+        backgroundColor: Color(0xFF0B141A),
+        body: Center(
+          child: CircularProgressIndicator(color: Color(0xFF00A884)),
+        ),
       );
     }
 
